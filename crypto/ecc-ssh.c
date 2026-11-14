@@ -5,7 +5,7 @@
 /*
  * References:
  *
- * Elliptic curves in SSH are specified in RFC 5656:
+ * NIST elliptic curves in SSH are specified in RFC 5656:
  *   https://www.rfc-editor.org/rfc/rfc5656
  *
  * That specification delegates details of public key formatting and a
@@ -22,6 +22,9 @@
  *
  * Edwards DSA:
  *   http://ed25519.cr.yp.to/ed25519-20110926.pdf
+ *
+ * Edwards curves in SSH (Ed25519 and Ed448) are specified in RFC 8709:
+ *   https://www.rfc-editor.org/rfc/rfc8709
  */
 
 #include <stdlib.h>
@@ -535,6 +538,11 @@ static void BinarySink_put_wpoint(
 static EdwardsPoint *eddsa_decode(ptrlen encoded, const struct ec_curve *curve)
 {
     assert(curve->type == EC_EDWARDS);
+
+    /* RFC 8609 expects the string has precisely the right length;
+     * neither short nor long ones should be accepted. */
+    if (encoded.len != curve->fieldBytes)
+        return NULL;
 
     mp_int *y = mp_from_bytes_le(encoded);
 

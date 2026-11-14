@@ -2589,6 +2589,20 @@ culpa qui officia deserunt mollit anim id est laborum.
         ref_sig = ssh_string(b"ecdsa-sha2-nistp521") + ssh_string(ssh2_mpint(r) + ssh2_mpint(s))
         self.assertEqual(sig, ref_sig)
 
+    def testEd25519WrongSizes(self):
+        pubblob = ssh_string(b"ssh-ed25519") + ssh_string(b"x" * 1)
+        pubkey = ssh_key_new_pub('ed25519', pubblob)
+        self.assertEqual(pubkey, None)
+        pubblob = ssh_string(b"ssh-ed25519") + ssh_string(b"x" * 31)
+        pubkey = ssh_key_new_pub('ed25519', pubblob)
+        self.assertEqual(pubkey, None)
+        pubblob = ssh_string(b"ssh-ed25519") + ssh_string(b"x" * 32)
+        pubkey = ssh_key_new_pub('ed25519', pubblob)
+        self.assertNotEqual(pubkey, None)
+        pubblob = ssh_string(b"ssh-ed25519") + ssh_string(b"x" * 33)
+        pubkey = ssh_key_new_pub('ed25519', pubblob)
+        self.assertEqual(pubkey, None)
+
     def testBLAKE2b(self):
         # The standard test vectors for BLAKE2b (in the separate class
         # below) don't satisfy me because they only test one hash
