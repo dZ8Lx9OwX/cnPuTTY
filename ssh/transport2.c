@@ -731,7 +731,8 @@ static void ssh2_write_kexinit_lists(
                         cert_expr_match_str(hca->validity_expression,
                                             hk_host, hk_port)) {
                         accept_certs = true;
-                        add234(host_cas, hca);
+                        if (add234(host_cas, hca) != hca)
+                            host_ca_free(hca);
                     } else {
                         host_ca_free(hca);
                     }
@@ -1571,6 +1572,7 @@ static void ssh2_transport_process_queue(PacketProtocolLayer *ppl)
             if (s->seen_non_kexinit) {
                 ssh_proto_error(s->ppl.ssh, "Received a packet before KEXINIT "
                                 "in strict-kex mode");
+                sfree(hks.indices);
                 return;
             }
         }
