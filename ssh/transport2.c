@@ -1087,7 +1087,7 @@ static ScanKexinitsResult ssh2_scan_kexinits(
          * both sides' lists, that means the guessed key exchange
          * packet (if any) is officially wrong.
          */
-        if ((i == KEXLIST_KEX || i == KEXLIST_HOSTKEY) && !(cfirst || sfirst))
+        if ((i == KEXLIST_KEX || i == KEXLIST_HOSTKEY) && !(cfirst && sfirst))
             guess_correct = false;
     }
 
