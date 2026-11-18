@@ -52,7 +52,8 @@ static void ssh2_transport_special_cmd(PacketProtocolLayer *ppl,
 static void ssh2_transport_reconfigure(PacketProtocolLayer *ppl, Conf *conf);
 static size_t ssh2_transport_queued_data_size(PacketProtocolLayer *ppl);
 
-static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s);
+static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s,
+                                             Conf *conf);
 static unsigned long sanitise_rekey_time(int rekey_time, unsigned long def);
 static void ssh2_transport_higher_layer_packet_callback(void *context);
 static void ssh2_transport_final_output(PacketProtocolLayer *ppl);
@@ -155,7 +156,7 @@ PacketProtocolLayer *ssh2_transport_new(
 
     s->weak_algorithms_consented_to = newtree234(weak_algorithm_compare);
 
-    ssh2_transport_set_max_data_size(s);
+    ssh2_transport_set_max_data_size(s, s->conf);
 
     return &s->ppl;
 }
@@ -2432,10 +2433,10 @@ static unsigned long sanitise_rekey_time(int rekey_time, unsigned long def)
     return (unsigned long)rekey_time;
 }
 
-static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s)
+static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s, Conf *conf)
 {
     s->max_data_size = parse_blocksize(
-        conf_get_str(s->conf, CONF_ssh_rekey_data));
+        conf_get_str(conf, CONF_ssh_rekey_data));
 }
 
 static void ssh2_transport_reconfigure(PacketProtocolLayer *ppl, Conf *conf)
@@ -2455,7 +2456,7 @@ static void ssh2_transport_reconfigure(PacketProtocolLayer *ppl, Conf *conf)
         rekey_reason = "timeout shortened";
 
     old_max_data_size = s->max_data_size;
-    ssh2_transport_set_max_data_size(s);
+    ssh2_transport_set_max_data_size(s, conf);
     if (old_max_data_size != s->max_data_size &&
         s->max_data_size != 0) {
         if (s->max_data_size < old_max_data_size) {
