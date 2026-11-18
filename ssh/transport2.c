@@ -2654,7 +2654,7 @@ static bool try_to_avoid_terrapin(const struct ssh2_transport_state *s)
         ccp_pos_now++;
     }
     conf_set_int_int(alt_conf, CONF_ssh_cipherlist,
-                     ccp_pos_now + 1, CIPHER_CHACHA20);
+                     ccp_pos_now, CIPHER_CHACHA20);
 
     /*
      * Make the outgoing KEXINIT we would have made using this
