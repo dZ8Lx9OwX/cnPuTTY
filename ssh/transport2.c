@@ -2633,8 +2633,7 @@ static bool try_to_avoid_terrapin(const struct ssh2_transport_state *s)
      */
     int ccp_pos_now = -1, ccp_pos_wanted = -1;
     for (int i = 0; i < CIPHER_MAX; i++) {
-        switch (conf_get_int_int(alt_conf, CONF_ssh_cipherlist,
-                                 i)) {
+        switch (conf_get_int_int(alt_conf, CONF_ssh_cipherlist, i)) {
           case CIPHER_CHACHA20:
             ccp_pos_now = i;
             break;
