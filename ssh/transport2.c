@@ -1546,7 +1546,12 @@ static void ssh2_transport_process_queue(PacketProtocolLayer *ppl)
                 ptrlen_from_strbuf(s->server_kexinit), s->ssc != NULL,
                 s->kexlists, &s->kex_alg, &s->hostkey_alg, s->cstrans,
                 s->sctrans, &s->warn_kex, &s->warn_hk, &s->warn_cscipher,
-                &s->warn_sccipher, NULL, &s->ignorepkt, &hks,
+                &s->warn_sccipher,
+                /* If we're the server, set s->ignorepkt for client guess */
+                (s->ssc ? &s->ignorepkt : NULL),
+                /* If we're the client, set s->ignorepkt for client guess */
+                (s->ssc ? NULL : &s->ignorepkt),
+                &hks,
                 &s->hkflags, &s->can_send_ext_info, !s->got_session_id,
                 &s->strict_kex);
 
