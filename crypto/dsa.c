@@ -29,8 +29,7 @@ static ssh_key *dsa_new_pub(const ssh_keyalg *self, ptrlen data)
     dsa->y = get_mp_ssh2(src);
     dsa->x = NULL;
 
-    if (get_err(src) ||
-        mp_eq_integer(dsa->p, 0) || mp_eq_integer(dsa->q, 0)) {
+    if (get_err(src) || !mp_get_bit(dsa->p, 0) || !mp_get_bit(dsa->q, 0)) {
         /* Invalid key. */
         dsa_freekey(&dsa->sshk);
         return NULL;
