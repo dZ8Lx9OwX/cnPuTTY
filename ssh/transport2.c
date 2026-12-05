@@ -1151,14 +1151,17 @@ static ScanKexinitsResult ssh2_scan_kexinits(
 
           case KEXLIST_HOSTKEY:
             /*
-             * Ignore an unexpected/inappropriate offer of "null",
-             * we offer "null" when we're willing to use GSS KEX,
-             * but it is only acceptable when GSSKEX is actually
-             * selected.
+             * Fail if we ended up agreeing the "null" host key type
+             * for any KEX method other than GSS KEX.
              */
             if (alg->u.hk.hostkey == NULL &&
-                (*kex_alg)->main_type != KEXTYPE_GSS)
-                continue;
+                (*kex_alg)->main_type != KEXTYPE_GSS) {
+                ScanKexinitsResult skr = {
+                    .success = false, .error = SKR_NO_AGREEMENT,
+                    .kind = kexlist_descr[i], .desc = slists[i],
+                };
+                return skr;
+            }
 
             *hostkey_alg = alg->u.hk.hostkey;
             *hkflags = alg->u.hk.hkflags;
