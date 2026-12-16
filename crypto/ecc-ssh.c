@@ -365,13 +365,10 @@ static mp_int *eddsa_exponent_from_hash(
     return e;
 }
 
-EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg)
+static mp_int *eddsa_exponent_from_private_key(
+    mp_int *private_key, const struct ecsign_extra *extra,
+    const struct ec_curve *curve)
 {
-    const struct ecsign_extra *extra =
-        (const struct ecsign_extra *)alg->extra;
-    struct ec_curve *curve = extra->curve();
-    assert(curve->type == EC_EDWARDS);
-
     ssh_hash *h = ssh_hash_new(extra->hash);
     for (size_t i = 0; i < curve->fieldBytes; ++i)
         put_byte(h, mp_get_byte(private_key, i));
@@ -381,7 +378,20 @@ EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg)
 
     mp_int *exponent = eddsa_exponent_from_hash(
         make_ptrlen(hash, extra->hash->hlen), curve);
+    smemclr(hash, extra->hash->hlen);
 
+    return exponent;
+}
+
+EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg)
+{
+    const struct ecsign_extra *extra =
+        (const struct ecsign_extra *)alg->extra;
+    struct ec_curve *curve = extra->curve();
+    assert(curve->type == EC_EDWARDS);
+
+    mp_int *exponent = eddsa_exponent_from_private_key(
+        private_key, extra, curve);
     EdwardsPoint *toret = ecc_edwards_multiply(curve->e.G, exponent);
     mp_free(exponent);
 
@@ -751,8 +761,13 @@ static key_components *eddsa_components(ssh_key *key)
     mp_free(x);
     mp_free(y);
 
-    if (ek->privateKey)
-        key_components_add_mp(kc, "private_exponent", ek->privateKey);
+    if (ek->privateKey) {
+        key_components_add_mp(kc, "private_seed", ek->privateKey);
+        mp_int *exponent = eddsa_exponent_from_private_key(
+            ek->privateKey, key->vt->extra, ek->curve);
+        key_components_add_mp(kc, "private_exponent", exponent);
+        mp_free(exponent);
+    }
 
     return kc;
 }
