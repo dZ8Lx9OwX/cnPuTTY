@@ -66,6 +66,15 @@ void random_read(void *buf, size_t size)
             fatal_error("No random data in queue");
     }
 }
+bool random_try_read(void *buf, size_t size)
+{
+    if (test_prng) {
+        prng_read(test_prng, buf, size);
+        return true;
+    } else {
+        return bufchain_try_fetch_consume(&random_data_queue, buf, size);
+    }
+}
 
 uint64_t prng_reseed_time_ms(void)
 {

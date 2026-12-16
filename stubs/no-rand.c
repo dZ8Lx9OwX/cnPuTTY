@@ -9,6 +9,11 @@ void random_read(void *out, size_t size)
     unreachable("Random numbers are not available in this application");
 }
 
+bool random_try_read(void *out, size_t size)
+{
+    return false;
+}
+
 void random_save_seed(void)
 {
 }
