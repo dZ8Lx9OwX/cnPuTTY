@@ -1716,11 +1716,11 @@ static const ssh_kex ssh_ec_kex_nistp521_gss = {
 
 static const ssh_kex *const ec_kex_list[] = {
     &ssh_ec_kex_curve448,
+    &ssh_ec_kex_nistp384,
+    &ssh_ec_kex_nistp521,
     &ssh_ec_kex_curve25519,
     &ssh_ec_kex_curve25519_libssh,
     &ssh_ec_kex_nistp256,
-    &ssh_ec_kex_nistp384,
-    &ssh_ec_kex_nistp521,
 };
 
 const ssh_kexes ssh_ecdh_kex = { lenof(ec_kex_list), ec_kex_list };
