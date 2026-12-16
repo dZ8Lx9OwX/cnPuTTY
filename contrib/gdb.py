@@ -43,7 +43,7 @@ class PuTTYPtrlenPrettyPrinter(gdb.printing.PrettyPrinter):
         char_array_ptr_type = gdb.lookup_type(
             "char").const().array(length).pointer()
         line = self.val["ptr"].cast(char_array_ptr_type).dereference()
-        return repr(bytes(int(line[i]) for i in range(length))).lstrip('b')
+        return repr(bytes(int(line[i] & 0xFF) for i in range(length))).lstrip('b')
 
 class PuTTYPrinterSelector(gdb.printing.PrettyPrinter):
     def __init__(self):
