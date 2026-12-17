@@ -25,6 +25,7 @@ add_sources_from_current_dir(crypto
   mac.c
   mac_simple.c
   md5.c
+  mldsa.c
   mlkem.c
   mpint.c
   ntru.c
@@ -48,6 +49,10 @@ add_sources_from_current_dir(crypto
   xdmauth.c)
 
 include(CheckCSourceCompiles)
+
+add_executable(mldsa_microtests mldsa.c ../stubs/no-rand.c)
+target_compile_definitions(mldsa_microtests PRIVATE MICROTESTS)
+target_link_libraries(mldsa_microtests crypto utils ${platform_libraries})
 
 function(test_compile_with_flags outvar)
   cmake_parse_arguments(OPT "" ""

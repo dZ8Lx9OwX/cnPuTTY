@@ -619,6 +619,7 @@ static void hklist_handler(dlgcontrol *ctrl, dlgparam *dlg,
         int i;
 
         static const struct { const char *s; int k; } hks[] = {
+            { "ML-DSA + ECC hybrid",   HK_MLDSA },
             { "Ed25519",               HK_ED25519 },
             { "Ed448",                 HK_ED448 },
             { "ECDSA",                 HK_ECDSA },

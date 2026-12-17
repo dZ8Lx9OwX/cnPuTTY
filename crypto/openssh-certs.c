@@ -111,11 +111,22 @@ static const unsigned ecdsa_cert_ossh_fmt[] = { ECDSA_exp };
 /* Ed25519 has the oddity that the private data following the
  * certificate in the OpenSSH blob is preceded by an extra copy of the
  * public data, for no obviously necessary reason since that doesn't
- * happen in any of the rest of these formats */
+ * happen in most of the rest of these formats */
 enum { EDDSA_point, EDDSA_exp };
 static const unsigned eddsa_pub_fmt[] = { EDDSA_point };
 static const unsigned eddsa_base_ossh_fmt[] = { EDDSA_point, EDDSA_exp };
 static const unsigned eddsa_cert_ossh_fmt[] = { EDDSA_point, EDDSA_exp };
+
+/* ML-DSA hybrid keys just have a public string and a private string.
+ * In the bare OpenSSH private key format the public string is
+ * repeated unnecessarily; in the certificate format it's left out.
+ * The fact that each of those strings contains some ML-DSA material
+ * and some ECC material concatenated together is fortunately not
+ * visible at this level! */
+enum { MLDSA_pub, MLDSA_priv };
+static const unsigned mldsa_pub_fmt[] = { MLDSA_pub };
+static const unsigned mldsa_base_ossh_fmt[] = { MLDSA_pub, MLDSA_priv };
+static const unsigned mldsa_cert_ossh_fmt[] = { MLDSA_priv };
 
 /* And RSA has the quirk that the modulus and exponent are reversed in
  * the base key type's OpenSSH blob! */
@@ -229,17 +240,27 @@ static const ssh_keyalg *opensshcert_related_alg(const ssh_keyalg *self,
  */
 
 #define KEYALG_LIST(X)                                                  \
-    X(ssh_dsa, "ssh-dss", "ssh-dss", dsa)                               \
-    X(ssh_rsa, "ssh-rsa", "ssh-rsa", rsa)                               \
-    X(ssh_rsa_sha256, "rsa-sha2-256", "ssh-rsa", rsa)                   \
-    X(ssh_rsa_sha512, "rsa-sha2-512", "ssh-rsa", rsa)                   \
-    X(ssh_ecdsa_ed25519, "ssh-ed25519", "ssh-ed25519", eddsa)           \
-    X(ssh_ecdsa_nistp256, "ecdsa-sha2-nistp256","ecdsa-sha2-nistp256", ecdsa) \
-    X(ssh_ecdsa_nistp384, "ecdsa-sha2-nistp384","ecdsa-sha2-nistp384", ecdsa) \
-    X(ssh_ecdsa_nistp521, "ecdsa-sha2-nistp521","ecdsa-sha2-nistp521", ecdsa) \
+    X(ssh_dsa, "ssh-dss", "ssh-dss", "-cert-v01@openssh.com", dsa)      \
+    X(ssh_rsa, "ssh-rsa", "ssh-rsa", "-cert-v01@openssh.com", rsa)      \
+    X(ssh_rsa_sha256, "rsa-sha2-256", "ssh-rsa",                        \
+      "-cert-v01@openssh.com", rsa)                                     \
+    X(ssh_rsa_sha512, "rsa-sha2-512", "ssh-rsa",                        \
+      "-cert-v01@openssh.com", rsa)                                     \
+    X(ssh_ecdsa_ed25519, "ssh-ed25519", "ssh-ed25519",                  \
+      "-cert-v01@openssh.com", eddsa)                                   \
+    X(ssh_ecdsa_nistp256, "ecdsa-sha2-nistp256","ecdsa-sha2-nistp256",  \
+      "-cert-v01@openssh.com", ecdsa)                                   \
+    X(ssh_ecdsa_nistp384, "ecdsa-sha2-nistp384","ecdsa-sha2-nistp384",  \
+      "-cert-v01@openssh.com", ecdsa)                                   \
+    X(ssh_ecdsa_nistp521, "ecdsa-sha2-nistp521","ecdsa-sha2-nistp521",  \
+      "-cert-v01@openssh.com", ecdsa)                                   \
+    X(ssh_mldsa87_p384, "ssh-mldsa87-p384","ssh-mldsa87-p384",          \
+      "-cert", mldsa)                                                   \
+    X(ssh_mldsa44_ed25519, "ssh-mldsa44-ed25519","ssh-mldsa44-ed25519", \
+      "-cert", mldsa)                                                   \
     /* end of list */
 
-#define KEYALG_DEF(name, ssh_alg_id_prefix, ssh_key_id_prefix, fmt_prefix) \
+#define KEYALG_DEF(name, ssh_alg_id_prefix, ssh_key_id_prefix, cert_suffix, fmt_prefix) \
     static const struct opensshcert_extra opensshcert_##name##_extra = { \
         .pub_fmt = { .fmt = fmt_prefix ## _pub_fmt,                     \
                      .len = lenof(fmt_prefix ## _pub_fmt) },            \
@@ -247,7 +268,7 @@ static const ssh_keyalg *opensshcert_related_alg(const ssh_keyalg *self,
                            .len = lenof(fmt_prefix ## _base_ossh_fmt) }, \
         .cert_ossh_fmt = { .fmt = fmt_prefix ## _cert_ossh_fmt,         \
                            .len = lenof(fmt_prefix ## _cert_ossh_fmt) }, \
-        .cert_key_ssh_id = ssh_key_id_prefix "-cert-v01@openssh.com",   \
+        .cert_key_ssh_id = ssh_key_id_prefix cert_suffix,   \
         .base_key_ssh_id = ssh_key_id_prefix,                           \
     };                                                                  \
                                                                         \
@@ -276,7 +297,7 @@ static const ssh_keyalg *opensshcert_related_alg(const ssh_keyalg *self,
         .alg_desc = opensshcert_alg_desc,                               \
         .variable_size = opensshcert_variable_size,                     \
         .related_alg = opensshcert_related_alg,                         \
-        .ssh_id = ssh_alg_id_prefix "-cert-v01@openssh.com",            \
+        .ssh_id = ssh_alg_id_prefix cert_suffix,                        \
         .cache_id = "opensshcert-" ssh_key_id_prefix,                   \
         .extra = &opensshcert_##name##_extra,                           \
         .is_certificate = true,                                         \
@@ -285,7 +306,7 @@ static const ssh_keyalg *opensshcert_related_alg(const ssh_keyalg *self,
 KEYALG_LIST(KEYALG_DEF)
 #undef KEYALG_DEF
 
-#define KEYALG_LIST_ENTRY(name, algid, keyid, fmt) &opensshcert_##name,
+#define KEYALG_LIST_ENTRY(name, algid, keyid, suffix, fmt) &opensshcert_##name,
 static const ssh_keyalg *const opensshcert_all_keyalgs[] = {
     KEYALG_LIST(KEYALG_LIST_ENTRY)
 };

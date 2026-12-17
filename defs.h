@@ -36,6 +36,7 @@
 #define PRIx32 "x"
 #define PRIu32 "u"
 #define PRIu64 "I64u"
+#define PRIx64 "I64x"
 #define PRIdMAX "I64d"
 #define PRIXMAX "I64X"
 #define SCNu64 "I64u"

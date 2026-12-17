@@ -377,6 +377,7 @@ enum {
     HK_ECDSA,
     HK_ED25519,
     HK_ED448,
+    HK_MLDSA,
     HK_MAX
 };
 

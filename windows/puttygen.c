@@ -25,6 +25,7 @@
 #define DEFAULT_KEY_BITS 2048
 #define DEFAULT_ECCURVE_INDEX 0
 #define DEFAULT_EDCURVE_INDEX 0
+#define DEFAULT_MLVARIANT_INDEX 0
 
 static Filename *cmdline_keyfile = NULL;
 static ptrlen cmdline_demo_keystr;
@@ -562,7 +563,7 @@ static INT_PTR CALLBACK AboutProc(HWND hwnd, UINT msg,
     return 0;
 }
 
-typedef enum {RSA, DSA, ECDSA, EDDSA} keytype;
+typedef enum {RSA, DSA, ECDSA, EDDSA, MLDSA} keytype;
 
 /*
  * Thread to generate a key.
@@ -572,6 +573,7 @@ struct rsa_key_thread_params {
     HWND dialog;                       /* notify this on completion */
     int key_bits;                      /* bits in key modulus (RSA, DSA) */
     int curve_bits;                    /* bits in elliptic curve (ECDSA) */
+    const ssh_keyalg *mldsa_variant;
     keytype keytype;
     const PrimeGenerationPolicy *primepolicy;
     bool rsa_strong;
@@ -580,6 +582,7 @@ struct rsa_key_thread_params {
         struct dsa_key *dsakey;
         struct ecdsa_key *eckey;
         struct eddsa_key *edkey;
+        ssh_key **mldsa_key;
     };
 };
 static DWORD WINAPI generate_key_thread(void *param)
@@ -593,15 +596,30 @@ static DWORD WINAPI generate_key_thread(void *param)
 
     PrimeGenerationContext *pgc = primegen_new_context(params->primepolicy);
 
-    if (params->keytype == DSA)
+    if (params->keytype == DSA) {
         dsa_generate(params->dsakey, params->key_bits, pgc, &prog.rec);
-    else if (params->keytype == ECDSA)
+    } else if (params->keytype == ECDSA) {
         ecdsa_generate(params->eckey, params->curve_bits);
-    else if (params->keytype == EDDSA)
+    } else if (params->keytype == EDDSA) {
         eddsa_generate(params->edkey, params->curve_bits);
-    else
+    } else if (params->keytype == MLDSA) {
+        ssh_key *trad;
+        if (params->mldsa_variant == &ssh_mldsa87_p384) {
+            struct ecdsa_key *ek = snew(struct ecdsa_key);
+            ecdsa_generate(ek, 384);
+            trad = &ek->sshk;
+        } else if (params->mldsa_variant == &ssh_mldsa44_ed25519) {
+            struct eddsa_key *ek = snew(struct eddsa_key);
+            eddsa_generate(ek, 255);
+            trad = &ek->sshk;
+        } else {
+            unreachable("bogus ML-DSA variant");
+        }
+        *params->mldsa_key = mldsa_generate(params->mldsa_variant, trad);
+    } else {
         rsa_generate(params->key, params->key_bits, params->rsa_strong,
                      pgc, &prog.rec);
+    }
 
     primegen_free_context(pgc);
 
@@ -613,13 +631,33 @@ static DWORD WINAPI generate_key_thread(void *param)
     return 0;
 }
 
+#define MLDSA_VARIANTS(X)                                               \
+    X(MLDSA87_P384, &ssh_mldsa87_p384, "ML-DSA-87 + ECDSA P384")        \
+    X(MLDSA44_ED25519, &ssh_mldsa44_ed25519, "ML-DSA-44 + Ed25519")     \
+    /* end of list */
+
+enum {
+    #define MLDSA_VARIANT_ENUM_CONSTANT(e,p,d) e,
+    MLDSA_VARIANTS(MLDSA_VARIANT_ENUM_CONSTANT)
+    #undef MLDSA_VARIANT_ENUM_CONSTANT
+};
+
+static const struct mldsa_variant_desc {
+    const ssh_keyalg *alg;
+    const char *desc;
+} mldsa_variants[] = {
+    #define MLDSA_VARIANT_ENUM_CONSTANT(e,p,d) { p, d },
+    MLDSA_VARIANTS(MLDSA_VARIANT_ENUM_CONSTANT)
+    #undef MLDSA_VARIANT_ENUM_CONSTANT
+};
+
 struct InitialParams {
     int keybutton;
     int primepolicybutton;
     bool rsa_strong;
     FingerprintType fptype;
     int keybits;
-    int eccurve_index, edcurve_index;
+    int eccurve_index, edcurve_index, mlvariant_index;
 };
 
 struct MainDlgState {
@@ -629,6 +667,7 @@ struct MainDlgState {
     strbuf *entropy;
     ULONG entropy_prev_msgtime;
     int key_bits, curve_bits;
+    const ssh_keyalg *mldsa_variant;
     bool ssh2;
     keytype keytype;
     const PrimeGenerationPolicy *primepolicy;
@@ -641,6 +680,7 @@ struct MainDlgState {
         struct dsa_key dsakey;
         struct ecdsa_key eckey;
         struct eddsa_key edkey;
+        ssh_key *mldsa_key;
     };
     HMENU filemenu, keymenu, cvtmenu;
 };
@@ -689,7 +729,7 @@ enum {
     IDC_SAVESTATIC, IDC_SAVE, IDC_SAVEPUB,
     IDC_BOX_PARAMS,
     IDC_TYPESTATIC, IDC_KEYSSH1, IDC_KEYSSH2RSA, IDC_KEYSSH2DSA,
-    IDC_KEYSSH2ECDSA, IDC_KEYSSH2EDDSA,
+    IDC_KEYSSH2ECDSA, IDC_KEYSSH2EDDSA, IDC_KEYSSH2MLDSA,
     IDC_PRIMEGEN_PROB, IDC_PRIMEGEN_MAURER_SIMPLE, IDC_PRIMEGEN_MAURER_COMPLEX,
     IDC_RSA_STRONG,
     IDC_FPTYPE_SHA256, IDC_FPTYPE_MD5,
@@ -697,6 +737,7 @@ enum {
     IDC_BITSSTATIC, IDC_BITS,
     IDC_ECCURVESTATIC, IDC_ECCURVE,
     IDC_EDCURVESTATIC, IDC_EDCURVE,
+    IDC_MLVARIANTSTATIC, IDC_MLVARIANT,
     IDC_NOTHINGSTATIC,
     IDC_ABOUT,
     IDC_GIVEHELP,
@@ -939,7 +980,7 @@ void ui_set_state(HWND hwnd, struct MainDlgState *state, int status)
  */
 void ui_update_key_type_ctrls(HWND hwnd)
 {
-    enum { BITS, ECCURVE, EDCURVE, NOTHING } which;
+    enum { BITS, ECCURVE, EDCURVE, MLVARIANT, NOTHING } which;
     static const int bits_ids[] = {
         IDC_BITSSTATIC, IDC_BITS, 0
     };
@@ -948,6 +989,9 @@ void ui_update_key_type_ctrls(HWND hwnd)
     };
     static const int edcurve_ids[] = {
         IDC_EDCURVESTATIC, IDC_EDCURVE, 0
+    };
+    static const int mlvariant_ids[] = {
+        IDC_MLVARIANTSTATIC, IDC_MLVARIANT, 0
     };
     static const int nothing_ids[] = {
         IDC_NOTHINGSTATIC, 0
@@ -961,6 +1005,8 @@ void ui_update_key_type_ctrls(HWND hwnd)
         which = ECCURVE;
     } else if (IsDlgButtonChecked(hwnd, IDC_KEYSSH2EDDSA)) {
         which = EDCURVE;
+    } else if (IsDlgButtonChecked(hwnd, IDC_KEYSSH2MLDSA)) {
+        which = MLVARIANT;
     } else {
         /* Currently not used since Ed25519 stopped being the only
          * thing in its class, but I'll keep it here in case it comes
@@ -971,6 +1017,7 @@ void ui_update_key_type_ctrls(HWND hwnd)
     hidemany(hwnd, bits_ids, which != BITS);
     hidemany(hwnd, eccurve_ids, which != ECCURVE);
     hidemany(hwnd, edcurve_ids, which != EDCURVE);
+    hidemany(hwnd, mlvariant_ids, which != MLVARIANT);
     hidemany(hwnd, nothing_ids, which != NOTHING);
 }
 void ui_set_key_type(HWND hwnd, struct MainDlgState *state, int button)
@@ -1332,6 +1379,7 @@ static void start_generating_key(HWND hwnd, struct MainDlgState *state)
     params->dialog = hwnd;
     params->key_bits = state->key_bits;
     params->curve_bits = state->curve_bits;
+    params->mldsa_variant = state->mldsa_variant;
     params->keytype = state->keytype;
     params->primepolicy = state->primepolicy;
     params->rsa_strong = state->rsa_strong;
@@ -1641,11 +1689,12 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                        "&Save private key", IDC_SAVE);
             endbox(&cp);
             beginbox(&cp, "Parameters", IDC_BOX_PARAMS);
-            radioline(&cp, "Type of key to generate:", IDC_TYPESTATIC, 5,
+            radioline(&cp, "Type of key to generate:", IDC_TYPESTATIC, 6,
                       "&RSA", IDC_KEYSSH2RSA,
                       "&DSA", IDC_KEYSSH2DSA,
                       "&ECDSA", IDC_KEYSSH2ECDSA,
                       "EdD&SA", IDC_KEYSSH2EDDSA,
+                      "&ML-DSA", IDC_KEYSSH2MLDSA,
                       "SSH-&1 (RSA)", IDC_KEYSSH1,
                       NULL);
             cp2 = cp;
@@ -1690,6 +1739,14 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
             }
             ymax = ymax > cp2.ypos ? ymax : cp2.ypos;
             cp2 = cp;
+            staticddl(&cp2, "ML-DSA &variant and hybrid key type:",
+                      IDC_MLVARIANTSTATIC, IDC_MLVARIANT, 30);
+            SendDlgItemMessage(hwnd, IDC_MLVARIANT, CB_RESETCONTENT, 0, 0);
+            for (size_t i = 0; i < lenof(mldsa_variants); i++)
+                SendDlgItemMessage(hwnd, IDC_MLVARIANT, CB_ADDSTRING, 0,
+                                   (LPARAM)mldsa_variants[i].desc);
+            ymax = ymax > cp2.ypos ? ymax : cp2.ypos;
+            cp2 = cp;
             statictext(&cp2, "(nothing to configure for this key type)",
                        1, IDC_NOTHINGSTATIC);
             ymax = ymax > cp2.ypos ? ymax : cp2.ypos;
@@ -1706,6 +1763,8 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                            params->eccurve_index, 0);
         SendDlgItemMessage(hwnd, IDC_EDCURVE, CB_SETCURSEL,
                            params->edcurve_index, 0);
+        SendDlgItemMessage(hwnd, IDC_MLVARIANT, CB_SETCURSEL,
+                           params->mlvariant_index, 0);
 
         /*
          * Initially, hide the progress bar and the key display,
@@ -1776,7 +1835,8 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
           case IDC_KEYSSH2RSA:
           case IDC_KEYSSH2DSA:
           case IDC_KEYSSH2ECDSA:
-          case IDC_KEYSSH2EDDSA: {
+          case IDC_KEYSSH2EDDSA:
+          case IDC_KEYSSH2MLDSA: {
             state = (struct MainDlgState *)
                 GetWindowLongPtr(hwnd, GWLP_USERDATA);
             ui_set_key_type(hwnd, state, LOWORD(wParam));
@@ -1896,6 +1956,13 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                     assert(curveindex >= 0);
                     assert(curveindex < n_ec_ed_curve_lengths);
                     state->curve_bits = ec_ed_curve_lengths[curveindex];
+                } else if (IsDlgButtonChecked(hwnd, IDC_KEYSSH2MLDSA)) {
+                    state->keytype = MLDSA;
+                    int variantindex = SendDlgItemMessage(hwnd, IDC_MLVARIANT,
+                                                          CB_GETCURSEL, 0, 0);
+                    assert(variantindex >= 0);
+                    assert(variantindex < lenof(mldsa_variants));
+                    state->mldsa_variant = mldsa_variants[variantindex].alg;
                 } else {
                     /* Somehow, no button was checked */
                     break;
@@ -1930,6 +1997,9 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                     raw_entropy_required = (state->key_bits / 2) * 2;
                 else if (state->keytype == ECDSA || state->keytype == EDDSA)
                     raw_entropy_required = (state->curve_bits / 2) * 2;
+                else if (state->keytype == MLDSA)
+                    /* Bigger than any ML-DSA + ECC combination */
+                    raw_entropy_required = 768;
                 else
                     unreachable("we must have initialised keytype by now");
 
@@ -2234,6 +2304,9 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                 state->ssh2key.key = &state->eckey.sshk;
             } else if (state->keytype == EDDSA) {
                 state->ssh2key.key = &state->edkey.sshk;
+            } else if (state->keytype == MLDSA) {
+                state->ssh2key.key = state->mldsa_key;
+                state->mldsa_key = NULL;
             } else {
                 state->ssh2key.key = &state->key.sshk;
             }
@@ -2257,6 +2330,8 @@ static INT_PTR CALLBACK MainDlgProc(HWND hwnd, UINT msg,
                 strftime(*state->commentptr, 30, "ecdsa-key-%Y%m%d", &tm);
             else if (state->keytype == EDDSA)
                 strftime(*state->commentptr, 30, "eddsa-key-%Y%m%d", &tm);
+            else if (state->keytype == MLDSA)
+                strftime(*state->commentptr, 30, "mldsa-key-%Y%m%d", &tm);
             else
                 strftime(*state->commentptr, 30, "rsa-key-%Y%m%d", &tm);
         }
@@ -2412,6 +2487,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
     params->keybits = DEFAULT_KEY_BITS;
     params->eccurve_index = DEFAULT_ECCURVE_INDEX;
     params->edcurve_index = DEFAULT_EDCURVE_INDEX;
+    params->mlvariant_index = DEFAULT_MLVARIANT_INDEX;
 
     save_params = ppk_save_default_parameters;
 
@@ -2460,6 +2536,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
             } else if (!strcmp(val, "ed448")) {
                 params->keybutton = IDC_KEYSSH2EDDSA;
                 argbits = 448;
+            } else if (!strcmp(val, "mldsa87-p384")) {
+                params->keybutton = IDC_KEYSSH2MLDSA;
+                params->mlvariant_index = MLDSA87_P384;
+            } else if (!strcmp(val, "mldsa44-ed25519")) {
+                params->keybutton = IDC_KEYSSH2MLDSA;
+                params->mlvariant_index = MLDSA44_ED25519;
             } else {
                 opt_error("unknown key type '%s'\n", val);
             }
@@ -2603,6 +2685,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
                 opt_error("unsupported EDDSA bit length %d", argbits);
             break;
           }
+          case IDC_KEYSSH2MLDSA:
+            /* Ignore the bits parameter completely */
+            break;
         }
     }
 

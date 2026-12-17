@@ -83,6 +83,7 @@
 #include "crypto/ecc.h"
 #include "crypto/ntru.h"
 #include "crypto/mlkem.h"
+#include "crypto/mldsa.h"
 #include "test.h"
 
 static NORETURN PRINTF_LIKE(1, 2) void fatal_error(const char *p, ...)
@@ -371,6 +372,9 @@ VOLATILE_WRAPPED_DEFN(static, size_t, looplimit, (size_t x))
     X(mlkem512)                                 \
     X(mlkem768)                                 \
     X(mlkem1024)                                \
+    X(mldsa44)                                  \
+    X(mldsa65)                                  \
+    X(mldsa87)                                  \
     X(rfc6979_setup)                            \
     X(rfc6979_attempt)                          \
     /* end of list */
@@ -1738,6 +1742,118 @@ static void test_mlkem(const mlkem_params *params)
 static void test_mlkem512(void) { test_mlkem(&mlkem_params_512); }
 static void test_mlkem768(void) { test_mlkem(&mlkem_params_768); }
 static void test_mlkem1024(void) { test_mlkem(&mlkem_params_1024); }
+
+static void test_mldsa(const mldsa_params *params)
+{
+    char keygen_seed[32];
+    char mu[64], mu_maybe_modified[64];
+    char sign_seed[32];
+    char pk[MLDSA_MAX_PUBKEY_LEN];
+    char sk[MLDSA_MAX_PRIVKEY_LEN];
+    char sig[MLDSA_MAX_SIG_LEN];
+    buffer_sink pkbs[1], skbs[1], sigbs[1];
+
+    ptrlen keygen_seed_pl = make_ptrlen(keygen_seed, 32);
+    ptrlen sign_seed_pl = make_ptrlen(sign_seed, 32);
+    ptrlen mu_pl = make_ptrlen(mu, 64);
+    ptrlen mu_mm_pl = make_ptrlen(mu_maybe_modified, 64);
+
+    for (size_t i = 0; i < looplimit(4); i++) {
+        mldsa_sign_context *signctx;
+
+        testrandom_advance_counter();
+        random_read(keygen_seed, 32);
+        random_read(sign_seed, 32);
+        random_read(mu, 64);
+
+        /*
+         * We don't expect ML-DSA signing to run in constant time,
+         * because it unavoidably has to retry until it generates a
+         * successful signature. But we do expect each attempt to be
+         * CT - even the failed ones, because they have access to the
+         * private key and must avoid leaking anything about that. So
+         * first find the index of a failed attempt and a successful
+         * one.
+         */
+        buffer_sink_init(pkbs, pk, sizeof(pk));
+        buffer_sink_init(skbs, sk, sizeof(sk));
+        mldsa_keygen_internal(params, keygen_seed_pl,
+                              BinarySink_UPCAST(pkbs),
+                              BinarySink_UPCAST(skbs));
+        signctx = mldsa_sign_setup(params, buffer_sink_data(skbs),
+                                   mu_pl, sign_seed_pl);
+        unsigned index_success = 0xFFFFFFFF, index_failure = 0xFFFFFFFF;
+        unsigned index = 0;
+        while (index_success == 0xFFFFFFFF || index_failure == 0xFFFFFFFF) {
+            switch (mldsa_sign_attempt(signctx, index)) {
+              case 0:                  /* signing failed */
+                if (index_failure == 0xFFFFFFFF)
+                    index_failure = index;
+                break;
+              case 1:                  /* signing succeeded */
+                if (index_success == 0xFFFFFFFF)
+                    index_success = index;
+                break;
+              case 2:                  /* index overflow */
+                /* We don't really expect index overflow in this test,
+                 * but just in case, try a fresh signing seed! */
+                mldsa_sign_cleanup(signctx);
+                random_read(sign_seed, 32);
+                signctx = mldsa_sign_setup(params, buffer_sink_data(skbs),
+                                           mu_pl, sign_seed_pl);
+                index_success = index_failure = 0xFFFFFFFF;
+                index = 0;
+                break;
+            }
+            index++;
+        }
+        mldsa_sign_cleanup(signctx);
+
+        /* In half our tests, perform the successful signing attempt.
+         * In the other half, the failed one. */
+        unsigned index_to_use = (i & 1 ? index_failure : index_success);
+
+        /* In half our tests, modify the message to make the signature
+         * verification fail. */
+        memcpy(mu_maybe_modified, mu, 64);
+        unsigned expected_sign_result = 1;
+        if (i & 2) {
+            mu_maybe_modified[i] ^= 1;
+            expected_sign_result = 0;
+        }
+
+        /*
+         * Now we're ready to do our actual CT test.
+         */
+        log_start();
+        buffer_sink_init(pkbs, pk, sizeof(pk));
+        buffer_sink_init(skbs, sk, sizeof(sk));
+        mldsa_keygen_internal(params, keygen_seed_pl,
+                              BinarySink_UPCAST(pkbs),
+                              BinarySink_UPCAST(skbs));
+        signctx = mldsa_sign_setup(params, buffer_sink_data(skbs),
+                                   mu_pl, sign_seed_pl);
+        /* Perform the signature attempt that might or might not fail. */
+        mldsa_sign_attempt(signctx, index_to_use);
+        /* Now perform the one that succeeds, so that we can test
+         * formatting the output signature, and so we have something
+         * to verify. */
+        mldsa_sign_attempt(signctx, index_success);
+        buffer_sink_init(sigbs, sig, sizeof(sig));
+        mldsa_sign_signature(signctx, BinarySink_UPCAST(sigbs));
+        mldsa_sign_cleanup(signctx);
+        /* Now verify the signature. */
+        unsigned ok = mldsa_verify_internal_mu(
+            params, buffer_sink_data(pkbs), mu_mm_pl, buffer_sink_data(sigbs));
+        log_end();
+
+        assert(ok == expected_sign_result);
+    }
+}
+
+static void test_mldsa44(void) { test_mldsa(&mldsa_params_44); }
+static void test_mldsa65(void) { test_mldsa(&mldsa_params_65); }
+static void test_mldsa87(void) { test_mldsa(&mldsa_params_87); }
 
 static void test_rfc6979_setup(void)
 {

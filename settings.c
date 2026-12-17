@@ -53,6 +53,7 @@ static const struct keyvalwhere kexnames[] = {
 };
 
 static const struct keyvalwhere hknames[] = {
+    { "mldsa",      HK_MLDSA,               -1, +1 },
     { "ed448",      HK_ED448,               -1, +1 },
     { "ecdsa",      HK_ECDSA,               -1, -1 },
     { "ed25519",    HK_ED25519,             -1, +1 },
