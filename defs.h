@@ -95,6 +95,7 @@ typedef struct RSAKey RSAKey;
 
 typedef struct BinarySink BinarySink;
 typedef struct BinarySource BinarySource;
+typedef struct null_sink null_sink;
 typedef struct stdio_sink stdio_sink;
 typedef struct bufchain_sink bufchain_sink;
 typedef struct buffer_sink buffer_sink;
