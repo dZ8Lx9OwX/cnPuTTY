@@ -4853,7 +4853,9 @@ static void term_out(Terminal *term, bool called_from_term_data)
                                 term->esc_args[0] >= 24)) {
                             compatibility(VT340TEXT);
                             if (!term->no_remote_resize)
-                                term_request_resize(term, term->cols, 24);
+                                term_request_resize(
+                                    term, term->cols,
+                                    def(term->esc_args[0], 24));
                             deselect(term);
                         } else if (term->esc_nargs >= 1 &&
                                    term->esc_args[0] >= 1 &&
