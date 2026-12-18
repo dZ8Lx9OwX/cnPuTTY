@@ -2197,7 +2197,7 @@ static ssh_key *mldsa_hybrid_new_priv(const ssh_keyalg *self,
     BinarySource_BARE_INIT_PL(src, priv);
     ptrlen mldsa_keygen_seed = get_string(src);
     ptrlen trad_priv = get_string(src);
-    if (get_err(src) || get_avail(src) || mldsa_keygen_seed.len != 32)
+    if (get_err(src) || mldsa_keygen_seed.len != 32)
         return NULL;
 
     ssh_key *sshk = mldsa_hybrid_new_common(self, pub, &trad_priv);
