@@ -709,6 +709,7 @@ ssh2_userkey *ppk_load_s(BinarySource *src, const char *passphrase,
 {
     char header[40], *b, *encryption, *comment, *mac;
     const ssh_keyalg *alg;
+    ssh_key *skey;
     ssh2_userkey *ukey;
     strbuf *public_blob, *private_blob, *cipher_mac_keys_blob;
     ptrlen passphrase_pl = ptrlen_from_asciz(passphrase ? passphrase : "");
@@ -722,6 +723,7 @@ ssh2_userkey *ppk_load_s(BinarySource *src, const char *passphrase,
     ppk_save_parameters params;
 
     ukey = NULL;                        /* return NULL for most errors */
+    skey = NULL;
     encryption = comment = mac = NULL;
     public_blob = private_blob = cipher_mac_keys_blob = NULL;
 
@@ -980,20 +982,26 @@ ssh2_userkey *ppk_load_s(BinarySource *src, const char *passphrase,
     }
 
     /*
-     * Create and return the key.
+     * Create the ssh_key.
+     */
+    skey = ssh_key_new_priv(
+        alg, ptrlen_from_strbuf(public_blob),
+        ptrlen_from_strbuf(private_blob));
+    if (!skey) {
+        error = "createkey failed";
+        goto error;
+    }
+
+    /*
+     * We're done! Return the key and comment wrapped up into an
+     * ssh2_userkey, and null out the pointers we don't want the exit
+     * path to free.
      */
     ukey = snew(ssh2_userkey);
     ukey->comment = comment;
     comment = NULL;
-    ukey->key = ssh_key_new_priv(
-        alg, ptrlen_from_strbuf(public_blob),
-        ptrlen_from_strbuf(private_blob));
-    if (!ukey->key) {
-        sfree(ukey);
-        ukey = NULL;
-        error = "createkey failed";
-        goto error;
-    }
+    ukey->key = skey;
+    skey = NULL;
     error = NULL;
 
     /*
@@ -1012,6 +1020,8 @@ ssh2_userkey *ppk_load_s(BinarySource *src, const char *passphrase,
         strbuf_free(private_blob);
     if (cipher_mac_keys_blob)
         strbuf_free(cipher_mac_keys_blob);
+    if (skey)
+        ssh_key_free(skey);
     strbuf_free(passphrase_salt);
     if (errorstr)
         *errorstr = error;
