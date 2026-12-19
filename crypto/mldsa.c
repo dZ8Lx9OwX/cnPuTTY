@@ -2271,11 +2271,11 @@ static char *mldsa_hybrid_invalid(ssh_key *key, unsigned flags)
     struct ssh_mldsa_hybrid_key *hk = container_of(
         key, struct ssh_mldsa_hybrid_key, sshk);
 
-    /* todo! actually perhaps we should check private key matches
-     * public? For importing an OpenSSH key at least. */
-
-    /* We checked MLDSA key validity when we loaded the key in the
-     * first place */
+    /* ML-DSA keys have no signature flags, so once we've loaded a key
+     * at all there's no reason to only find out this late that it
+     * can't be used. For the sake of form I pass the question on to
+     * the trad key, although at the time of writing, those are always
+     * EC keys and so will have the same property. */
     return ssh_key_invalid(hk->trad, flags);
 }
 

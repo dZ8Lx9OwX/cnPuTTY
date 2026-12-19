@@ -973,7 +973,7 @@ struct ssh_keyalg {
 
     /* Methods that operate on an existing ssh_key */
     void (*freekey) (ssh_key *key);
-    char *(*invalid) (ssh_key *key, unsigned flags);
+    char *(*invalid) (ssh_key *key, unsigned flags); /* ok for these flags? */
     void (*sign) (ssh_key *key, ptrlen data, unsigned flags, BinarySink *);
     bool (*verify) (ssh_key *key, ptrlen sig, ptrlen data);
     void (*public_blob)(ssh_key *key, BinarySink *);

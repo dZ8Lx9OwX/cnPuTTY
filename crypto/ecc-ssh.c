@@ -623,10 +623,12 @@ static void eddsa_freekey(ssh_key *key)
     sfree(ek);
 }
 
+
 static char *ec_signkey_invalid(ssh_key *key, unsigned flags)
 {
-    /* All validity criteria for both ECDSA and EdDSA were checked
-     * when we loaded the key in the first place */
+    /* EC keys have no signature flags, so once we've loaded a key at
+     * all there's no reason to only find out this late that it can't
+     * be used */
     return NULL;
 }
 

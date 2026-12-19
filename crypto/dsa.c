@@ -104,7 +104,9 @@ static key_components *dsa_components(ssh_key *key)
 
 static char *dsa_invalid(ssh_key *key, unsigned flags)
 {
-    /* No validity criterion will stop us from using a DSA key at all */
+    /* DSA keys have no signature flags, so once we've loaded a key at
+     * all there's no reason to only find out this late that it can't
+     * be used */
     return NULL;
 }
 
