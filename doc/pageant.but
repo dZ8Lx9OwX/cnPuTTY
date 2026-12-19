@@ -75,6 +75,7 @@ For each key, the list box will tell you:
 \q{\i{NIST}} (an ECDSA key for use with the SSH-2 protocol),
 \q{Ed25519} (an Ed25519 key for use with the SSH-2 protocol),
 \q{Ed448} (an Ed448 key for use with the SSH-2 protocol),
+\q{ML-DSA-...} (an ML-DSA hybrid key for use with the SSH-2 protocol),
 or \q{SSH-1} (an RSA key for use with the old SSH-1 protocol).
 (If the key has an associated certificate, this is shown here with a
 \q{cert} suffix.)

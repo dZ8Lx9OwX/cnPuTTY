@@ -2624,6 +2624,9 @@ Configuration is similar to cipher selection (see
 
 PuTTY currently supports the following host key types:
 
+\b \q{\i{ML-DSA} + ECC hybrid}: composites of the ML-DSA
+\i{quantum-resistant} scheme and classical elliptic curves.
+
 \b \q{\i{Ed25519}}: \I{EdDSA}Edwards-curve DSA using a twisted Edwards
 curve with modulus \cw{2^255-19}.
 
