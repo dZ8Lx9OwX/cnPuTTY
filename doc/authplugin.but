@@ -366,7 +366,7 @@ An example might be \q{unable to open <config file>: <OS error
 message>}, if the plugin depends on some configuration that the user
 has not set up.
 
-If the plugin does not support this this particular authentication
+If the plugin does not support this particular authentication
 protocol at all, this string should be left blank, so that no message
 will be presented to the user at all.
 

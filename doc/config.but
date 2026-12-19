@@ -2565,7 +2565,7 @@ in principle survive (in the absence of interfering \i{firewalls}). See
 purposes, rekeys have much the same properties as keepalives.
 (Except that rekeys have cryptographic value in themselves, so you
 should bear that in mind when deciding whether to turn them off.)
-Note, however, the the SSH \e{server} can still initiate rekeys.
+Note, however, that the SSH \e{server} can still initiate rekeys.
 
 \b \q{Minutes between GSSAPI checks}, if you're using GSSAPI key
 exchange, specifies how often the GSSAPI credential cache is checked

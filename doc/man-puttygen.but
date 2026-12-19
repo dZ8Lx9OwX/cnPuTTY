@@ -334,7 +334,7 @@ fingerprint, or one of the textual dump types. Otherwise, the
 \dt \cw{-E} \e{fptype}
 
 \dd Specify the algorithm to use if generating a fingerprint. The
-available algorithms are are \cw{sha256} (the default) and \cw{md5}.
+available algorithms are \cw{sha256} (the default) and \cw{md5}.
 
 \lcont{
 
