@@ -117,6 +117,7 @@ void help(void)
     printf("  -t    specify key type when generating:\n"
            "           eddsa, ecdsa, rsa, dsa, rsa1   use with -b\n"
            "           ed25519, ed448                 special cases of eddsa\n"
+           "           mldsa87-p384, mldsa44-ed25519  ML-DSA keys\n"
            "  -b    specify number of bits when generating key\n"
            "  -C    change or specify key comment\n"
            "  -P    change key passphrase\n"
