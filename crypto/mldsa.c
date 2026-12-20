@@ -531,7 +531,7 @@ static void mldsa_gen_privkey_element(const mldsa_params *params, ptrlen rho,
                                       uint32_t *output)
 {
     ShakeXOF *sx = shake256_xof_from_input(rho);
-    uint8_t hashbuf[256];             /* FIXME: choose the length properly */
+    uint8_t hashbuf[500];
     uint16_t samples[lenof(hashbuf) * 2];
 
     /* Limiting value for the range check (just a key parameter, not secret) */
@@ -555,7 +555,10 @@ static void mldsa_gen_privkey_element(const mldsa_params *params, ptrlen rho,
         /* Sort to push the FFFFs to the end */
         ctsort(samples, lenof(samples), sizeof(*samples), uint16_sortfn, NULL);
 
-        /* If we've got 256 good samples, we're done */
+        /* If we've got 256 good samples, we're done. Even in the worst
+         * case, which is ML-DSA-65 with 9 out of every 16 samples being
+         * good, this fails with probability < 2^-256 given the array
+         * size above (resulting in 1316 samples on the first pass). */
         if (samples[255] != 0xFFFF)
             break;
 
