@@ -567,7 +567,7 @@ static void mldsa_gen_privkey_element(const mldsa_params *params, ptrlen rho,
          * samples after them. */
         for (size_t i = 0; i < 256; i++) {
             uint16_t val = samples[i];
-            uint16_t mask_if_bad = -(val >> 16);
+            uint16_t mask_if_bad = -(val >> 15);
             samples[i] = (val & 0xF) | (i << 4) | mask_if_bad;
         }
         /* Start generating new samples at samples[256] next time, which
