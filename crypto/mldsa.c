@@ -442,7 +442,7 @@ void mldsa_gen_challenge_internal(
         /* Start generating new samples at indices[tau] next time, which
          * must be beyond the end of the valid values we have. */
         read_start = params->tau;
-    }    
+    }
 
     /*
      * That's generated the set of array indices for use in the F-Y
