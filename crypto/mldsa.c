@@ -325,9 +325,10 @@ void mldsa_gen_matrix(const mldsa_params *params, ptrlen rho, uint32_t *matrix)
              * q/0x800000 > 0.999. So the expected number of successes
              * in 512 tries - of which we only need 256 - is around
              * 511 and a half! */
-            for (size_t j = 0; j < 512; j++)
+            for (size_t j = 0; j < lenof(samples); j++)
                 samples[j] = matrix_candidate(sx, j);
-            ctsort(samples, 512, sizeof(*samples), uint32_sortfn, NULL);
+            ctsort(samples, lenof(samples), sizeof(*samples),
+                   uint32_sortfn, NULL);
             /*
              * Now, if we don't have enough good samples yet, refill
              * the second half of the array and retry.
@@ -345,10 +346,11 @@ void mldsa_gen_matrix(const mldsa_params *params, ptrlen rho, uint32_t *matrix)
                 }
 
                 /* Now generate a fresh second half of the array. */
-                for (size_t j = 256; j < 512; j++)
+                for (size_t j = 256; j < lenof(samples); j++)
                     samples[j] = matrix_candidate(sx, j);
 
-                ctsort(samples, 512, sizeof(*samples), uint32_sortfn, NULL);
+                ctsort(samples, lenof(samples), sizeof(*samples),
+                       uint32_sortfn, NULL);
             }
             shake_xof_free(sx);
 
