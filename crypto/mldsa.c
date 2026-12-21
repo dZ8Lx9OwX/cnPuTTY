@@ -2336,7 +2336,7 @@ static bool mldsa_hybrid_verify(ssh_key *key, ptrlen sig, ptrlen data)
     ptrlen inner = get_string(src);
     if (get_err(src) || get_avail(src) ||
         !ptrlen_eq_string(algname, key->vt->ssh_id))
-        return NULL;
+        return false;
 
     /* Separate the inner layer into the two component signatures */
     BinarySource_BARE_INIT_PL(src, inner);
