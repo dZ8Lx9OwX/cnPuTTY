@@ -668,6 +668,11 @@ CONF_OPTION(fullscreenonaltenter,
     DEFAULT_BOOL(false),
     SAVE_KEYWORD("FullScreenOnAltEnter"),
 )
+CONF_OPTION(copyall,
+    VALUE_TYPE(BOOL),
+    DEFAULT_BOOL(true),
+    SAVE_KEYWORD("CopyAllEnabled"),
+)
 CONF_OPTION(scroll_on_key,
     VALUE_TYPE(BOOL),
     DEFAULT_BOOL(false),
@@ -1132,8 +1137,11 @@ CONF_OPTION(portfwd,
     /*
      * Subkeys for 'portfwd' can have the following forms:
      *
-     *   [LR]localport
-     *   [LR]localaddr:localport
+     *   [A46]?[LR]localport
+     *   [A46]?[LR]localaddr:localport
+     *
+     * The optional prefix letter [A46] indicates the desired network
+     * address family: IPv4, IPv6, or 'A' for either.
      *
      * Dynamic forwardings are indicated by an 'L' key, and the
      * special value "D". For all other forwardings, the value should

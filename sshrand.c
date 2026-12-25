@@ -25,6 +25,11 @@ void random_read(void *out, size_t size)
 {
     memset(out, 0x45, size); /* Chosen by eight fair coin tosses */
 }
+bool random_try_read(void *out, size_t size)
+{
+    random_read(out, size);
+    return true;
+}
 void random_get_savedata(void **data, int *len) { }
 
 #else /* !FUZZING */
@@ -134,6 +139,22 @@ void random_read(void *buf, size_t size)
 {
     assert(random_active > 0);
     prng_read(global_prng, buf, size);
+}
+
+/* Try to read from the PRNG, but if there isn't one active, just
+ * return failure. Used for situations where randomness is nice to
+ * have but optional, such as ML-DSA signing.
+ *
+ * It's expected that this function fills the buffer completely, or
+ * fails; there's no 'partial success' option. */
+bool random_try_read(void *buf, size_t size)
+{
+    if (random_active > 0) {
+        prng_read(global_prng, buf, size);
+        return true;
+    } else {
+        return false;
+    }
 }
 
 void random_get_savedata(void **data, int *len)

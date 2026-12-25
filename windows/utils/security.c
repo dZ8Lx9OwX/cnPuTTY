@@ -323,11 +323,6 @@ static bool really_restrict_process_acl(char **error)
  *
  * If we've been requested to do this and are unsuccessful, bomb out
  * via modalfatalbox rather than continue in a less protected mode.
- *
- * This function is intentionally outside the #ifndef NO_SECURITY that
- * covers the rest of this file, because when PuTTY is compiled
- * without the ability to restrict its ACL, we don't want it to
- * silently pretend to honour the instruction to do so.
  */
 void restrict_process_acl(void)
 {

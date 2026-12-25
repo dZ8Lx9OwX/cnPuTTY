@@ -117,6 +117,7 @@ void help(void)
     printf("  -t    生成时指定密钥类型:\n"
            "           eddsa, ecdsa, rsa, dsa, rsa1   用于 -b 参数\n"
            "           ed25519, ed448                 用于eddsa的特殊情况\n"
+           "           mldsa87-p384, mldsa44-ed25519  用于ML-DSA密钥\n"
            "  -b    生成密钥时指定位数\n"
            "  -C    更改或者指定密钥的注释信息\n"
            "  -P    更改密钥密码\n"
@@ -124,7 +125,7 @@ void help(void)
            "  -O    指定输出类型:\n"
            "           private             输出PuTTY私钥格式\n"
            "           private-openssh     导出OpenSSH私钥\n"
-           "           private-openssh-new 导出OpenSSH私钥 "
+           "           private-openssh-new 导出OpenSSH私钥"
                                              "(强制新格式)\n"
            "           private-sshcom      导出ssh.com私钥\n"
            "           public              RFC 4716/ssh.com公钥\n"
@@ -229,7 +230,8 @@ int main(int argc, char **argv)
     Filename *infilename = NULL, *outfilename = NULL;
     LoadedFile *infile_lf = NULL;
     BinarySource *infile_bs = NULL;
-    enum { NOKEYGEN, RSA1, RSA2, DSA, ECDSA, EDDSA } keytype = NOKEYGEN;
+    enum { NOKEYGEN, RSA1, RSA2, DSA, ECDSA, EDDSA,
+        MLDSA87_P384, MLDSA44_ED25519 } keytype = NOKEYGEN;
     char *outfile = NULL, *outfiletmp = NULL;
     enum { PRIVATE, PUBLIC, PUBLICO, FP, OPENSSH_AUTO,
            OPENSSH_NEW, SSHCOM, TEXT, CERTINFO } outtype = PRIVATE;
@@ -566,6 +568,10 @@ int main(int argc, char **argv)
                             keytype = EDDSA, bits = 255, sshver = 2;
                         else if (!strcmp(p, "ed448"))
                             keytype = EDDSA, bits = 448, sshver = 2;
+                        else if (!strcmp(p, "mldsa87-p384"))
+                            keytype = MLDSA87_P384, sshver = 2;
+                        else if (!strcmp(p, "mldsa44-ed25519"))
+                            keytype = MLDSA44_ED25519, sshver = 2;
                         else {
                             fprintf(stderr,
                                     "puttygen: 未知密钥类型 `%s'\n", p);
@@ -907,26 +913,65 @@ int main(int argc, char **argv)
         struct tm tm;
 
         tm = ltime();
-        if (keytype == DSA)
-            strftime(default_comment, 30, "dsa-key-%Y%m%d", &tm);
-        else if (keytype == ECDSA)
-            strftime(default_comment, 30, "ecdsa-key-%Y%m%d", &tm);
-        else if (keytype == EDDSA && bits == 255)
-            strftime(default_comment, 30, "ed25519-key-%Y%m%d", &tm);
-        else if (keytype == EDDSA)
-            strftime(default_comment, 30, "eddsa-key-%Y%m%d", &tm);
-        else
+        switch (keytype) {
+          case RSA1:
+          case RSA2:
             strftime(default_comment, 30, "rsa-key-%Y%m%d", &tm);
+            break;
+          case DSA:
+            strftime(default_comment, 30, "dsa-key-%Y%m%d", &tm);
+            break;
+          case ECDSA:
+            strftime(default_comment, 30, "ecdsa-key-%Y%m%d", &tm);
+            break;
+          case EDDSA:
+            switch (bits) {
+              case 255:
+                strftime(default_comment, 30, "ed25519-key-%Y%m%d", &tm);
+                break;
+              case 448:
+                strftime(default_comment, 30, "eddsa-key-%Y%m%d", &tm);
+                break;
+              default:
+                unreachable("should have restricted to valid lengths above");
+            }
+            break;
+          case MLDSA87_P384:
+          case MLDSA44_ED25519:
+            strftime(default_comment, 30, "mldsa-key-%Y%m%d", &tm);
+            break;
+          default:
+            unreachable("unhandled key type");
+        }
 
-        entropy = get_random_data(bits / 8, random_device);
+        size_t entropy_bits;
+        switch (keytype) {
+          case MLDSA87_P384:
+            /* ML-DSA key generation needs 256 bits of random seed
+             * (regardless of size). P384 wants 384 bits. */
+            entropy_bits = 640;
+            break;
+          case MLDSA44_ED25519:
+            /* Similarly, 256 for ML-DSA + 255 for Ed25519 */
+            entropy_bits = 511;
+            break;
+          default:
+            /* For all other key types, we've already set 'bits'. */
+            entropy_bits = bits;
+            break;
+        }
+        /* Add some extra as a safety margin  */
+        size_t entropy_bytes = (entropy_bits + 7 + 128) / 8;
+
+        entropy = get_random_data(entropy_bytes, random_device);
         if (!entropy) {
             fprintf(stderr, "puttygen: 无法收集entropy, "
                     "无法生成密钥\n");
             RETURN(1);
         }
         random_setup_special();
-        random_reseed(make_ptrlen(entropy, bits / 8));
-        smemclr(entropy, bits/8);
+        random_reseed(make_ptrlen(entropy, entropy_bytes));
+        smemclr(entropy, entropy_bytes);
         sfree(entropy);
 
         PrimeGenerationContext *pgc = primegen_new_context(primegen);
@@ -948,6 +993,18 @@ int main(int argc, char **argv)
             eddsa_generate(ek, bits);
             ssh2key = snew(ssh2_userkey);
             ssh2key->key = &ek->sshk;
+            ssh1key = NULL;
+        } else if (keytype == MLDSA87_P384) {
+            struct ecdsa_key *ek = snew(struct ecdsa_key);
+            ecdsa_generate(ek, 384);
+            ssh2key = snew(ssh2_userkey);
+            ssh2key->key = mldsa_generate(&ssh_mldsa87_p384, &ek->sshk);
+            ssh1key = NULL;
+        } else if (keytype == MLDSA44_ED25519) {
+            struct eddsa_key *ek = snew(struct eddsa_key);
+            eddsa_generate(ek, 255);
+            ssh2key = snew(ssh2_userkey);
+            ssh2key->key = mldsa_generate(&ssh_mldsa44_ed25519, &ek->sshk);
             ssh1key = NULL;
         } else {
             RSAKey *rsakey = snew(RSAKey);

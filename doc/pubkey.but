@@ -107,24 +107,26 @@ SSH 服务器以接受它的典型过程。
 在使用 PuTTYgen 生成密钥对之前，
 您需要选择所需的密钥类型。
 
-当前版本的 SSH 协议 SSH-2 支持几种不同的密钥类型，
-尽管特定的服务器可能不支持所有这些类型。
-PuTTYgen 可以生成：
+The current version of the SSH protocol, SSH-2, supports several
+different key types, although specific servers may not support all of
+them. For the SSH-2 protocol, PuTTYgen can generate:
 
-\b 用于 SSH-2 协议的 \i{RSA} 密钥。
+\b An \i{RSA} key.
 
-\b 用于 SSH-2 协议的 \i{DSA} 密钥。
+\b A \i{DSA} key.
 
-\b 用于 SSH-2 协议的 \i{ECDSA}密钥
-（\i{Elliptic Curve} DSA）。
+\b An \i{ECDSA} (\i{elliptic curve} DSA) key.
 
-\b 用于 SSH-2 协议的 \i{EdDSA}
-密钥（Edwards-curve DSA，另一种椭圆曲线算法）。
+\b An \i{EdDSA} key (Edwards-curve DSA, another elliptic curve
+algorithm).
 
-PuTTYgen 还可以生成适用于旧 SSH-1
-协议（仅支持 RSA）的 RSA 密钥； 为此，
-您需要选择\q{SSH-1 (RSA)}选项。
-由于 SSH-1 协议不再被认为是安全的，因此很少需要此选项。
+\b An \i{ML-DSA} hybrid key (Module-Lattice Digital Signature Algorithm,
+a \i{quantum-resistant} scheme).
+
+PuTTYgen can also generate an RSA key suitable for use with the old
+SSH-1 protocol (which only supports RSA); for this, you need to select
+the \q{SSH-1 (RSA)} option. Since the SSH-1 protocol is no longer
+considered secure, it's rare to need this option.
 
 \S{puttygen-strength} 选择位的大小（强度）
 
@@ -541,9 +543,10 @@ Powershell 脚本，您可以将其分发给包含本地标准的整个组织。
 
 \dt \I{-t-puttygen}\cw{\-t} \e{keytype}
 
-\dd 要生成的密钥类型。 您可以选择 \c{rsa}, \c{dsa},\c{ecdsa}, \c{eddsa},
-\c{ed25519}, \c{ed448}, 或者 \c{rsa1}。
-请参阅 \k{puttygen-keytype}。
+\dd Type of key to generate. You can select \c{rsa}, \c{dsa},
+\c{ecdsa}, \c{eddsa}, \c{ed25519}, \c{ed448}, \c{mldsa87-p384},
+\c{mldsa44-ed25519}, or \c{rsa1}.
+See \k{puttygen-keytype}.
 
 \dt \I{-b-puttygen}\cw{\-b} \e{bits}
 

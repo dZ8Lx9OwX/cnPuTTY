@@ -104,9 +104,9 @@ bool ssh1_handle_direction_specific_packet(
       case SSH1_SMSG_SUCCESS:
       case SSH1_SMSG_FAILURE:
         if (!s->succfail_head) {
-            ssh_remote_error(s->ppl.ssh,
+            ssh_proto_error(s->ppl.ssh,
                              "收到 %s 没有未完成的请求",
-                             ssh1_pkt_type(pktin->type));
+                            ssh1_pkt_type(pktin->type));
             return true;
         }
 

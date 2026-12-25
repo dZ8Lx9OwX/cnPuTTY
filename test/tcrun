@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+
+'''Set PUTTY_TESTCRYPT in the environment to make running
+testcrypt-based test programs easier.
+
+Running this script out of the source directory is pointless. It is
+installed into the build directory, alongside testcrypt itself, and
+should be run from there, so that it can find the version of testcrypt
+in the same build directory.
+'''
+
+import argparse
+import os
+import shlex
+import subprocess
+import sys
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", nargs=argparse.REMAINDER,
+                        help="Command to run.")
+    parser.add_argument(
+        "-t", "--transcript",
+        help="Save a transcript of the input to testcrypt in a file.")
+    args = parser.parse_args()
+
+    ourdir = os.path.dirname(os.path.abspath(__file__))
+    # Look for both testcrypt and testcrypt.exe, even if we're on
+    # Linux, because I find it convenient to run cryptsuite in WSL
+    # pointing at the Windows testcrypt.exe.
+    for suffix in ["", ".exe"]:
+        tcpath = os.path.join(ourdir, "testcrypt" + suffix)
+        if os.path.isfile(tcpath):
+            break
+    else:
+        sys.exit(f"tcrun: no testcrypt binary found in {ourdir}")
+
+    if args.transcript is not None:
+        tccmd = "tee {} | {}".format(
+            shlex.quote(args.transcript), shlex.quote(tcpath))
+    else:
+        tccmd = tcpath
+
+    proc = subprocess.run(args.command, env={"PUTTY_TESTCRYPT": tccmd})
+    if proc.returncode >= 0:
+        sys.exit(proc.returncode)
+    else:
+        # Negative numbers indicate signal exits, which we want to
+        # translate to the normal Unix convention of 128 + signal number
+        sys.exit(128 + abs(proc.returncode))
+
+if __name__ == '__main__':
+    main()

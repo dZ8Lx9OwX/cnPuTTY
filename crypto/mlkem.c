@@ -922,7 +922,10 @@ bool mlkem_decaps(BinarySink *k_out, const mlkem_params *params,
     /*
      * Decode the vector s from the private key.
      */
-    mlkem_byte_decode_lossless(s->data, dkp, params->k);
+    if (!mlkem_byte_decode_lossless(s->data, dkp, params->k)) {
+        mlkem_matrix_storage_free(storage);
+        return false;
+    }
 
     /*
      * Calculate the scalar w = v - s^T u.

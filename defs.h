@@ -36,6 +36,7 @@
 #define PRIx32 "x"
 #define PRIu32 "u"
 #define PRIu64 "I64u"
+#define PRIx64 "I64x"
 #define PRIdMAX "I64d"
 #define PRIXMAX "I64X"
 #define SCNu64 "I64u"
@@ -95,6 +96,7 @@ typedef struct RSAKey RSAKey;
 
 typedef struct BinarySink BinarySink;
 typedef struct BinarySource BinarySource;
+typedef struct null_sink null_sink;
 typedef struct stdio_sink stdio_sink;
 typedef struct bufchain_sink bufchain_sink;
 typedef struct buffer_sink buffer_sink;

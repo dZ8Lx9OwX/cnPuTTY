@@ -313,6 +313,15 @@ void BinarySource_REWIND_TO__(BinarySource *src, size_t pos)
     }
 }
 
+static void null_sink_write(BinarySink *bs, const void *data, size_t len)
+{
+}
+
+void null_sink_init(null_sink *sink)
+{
+    BinarySink_INIT(sink, null_sink_write);
+}
+
 static void stdio_sink_write(BinarySink *bs, const void *data, size_t len)
 {
     stdio_sink *sink = BinarySink_DOWNCAST(bs, stdio_sink);
@@ -351,8 +360,14 @@ static void buffer_sink_write(BinarySink *bs, const void *data, size_t len)
 
 void buffer_sink_init(buffer_sink *sink, void *buffer, size_t len)
 {
-    sink->out = buffer;
+    sink->start = sink->out = buffer;
     sink->space = len;
     sink->overflowed = false;
     BinarySink_INIT(sink, buffer_sink_write);
+}
+
+ptrlen buffer_sink_data(buffer_sink *sink)
+{
+    assert(!sink->overflowed);
+    return make_ptrlen(sink->start, sink->out - sink->start);
 }

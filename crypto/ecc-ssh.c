@@ -5,7 +5,7 @@
 /*
  * References:
  *
- * Elliptic curves in SSH are specified in RFC 5656:
+ * NIST elliptic curves in SSH are specified in RFC 5656:
  *   https://www.rfc-editor.org/rfc/rfc5656
  *
  * That specification delegates details of public key formatting and a
@@ -22,6 +22,9 @@
  *
  * Edwards DSA:
  *   http://ed25519.cr.yp.to/ed25519-20110926.pdf
+ *
+ * Edwards curves in SSH (Ed25519 and Ed448) are specified in RFC 8709:
+ *   https://www.rfc-editor.org/rfc/rfc8709
  */
 
 #include <stdlib.h>
@@ -365,13 +368,10 @@ static mp_int *eddsa_exponent_from_hash(
     return e;
 }
 
-EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg)
+static mp_int *eddsa_exponent_from_private_key(
+    mp_int *private_key, const struct ecsign_extra *extra,
+    const struct ec_curve *curve)
 {
-    const struct ecsign_extra *extra =
-        (const struct ecsign_extra *)alg->extra;
-    struct ec_curve *curve = extra->curve();
-    assert(curve->type == EC_EDWARDS);
-
     ssh_hash *h = ssh_hash_new(extra->hash);
     for (size_t i = 0; i < curve->fieldBytes; ++i)
         put_byte(h, mp_get_byte(private_key, i));
@@ -381,7 +381,20 @@ EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg)
 
     mp_int *exponent = eddsa_exponent_from_hash(
         make_ptrlen(hash, extra->hash->hlen), curve);
+    smemclr(hash, extra->hash->hlen);
 
+    return exponent;
+}
+
+EdwardsPoint *eddsa_public(mp_int *private_key, const ssh_keyalg *alg)
+{
+    const struct ecsign_extra *extra =
+        (const struct ecsign_extra *)alg->extra;
+    struct ec_curve *curve = extra->curve();
+    assert(curve->type == EC_EDWARDS);
+
+    mp_int *exponent = eddsa_exponent_from_private_key(
+        private_key, extra, curve);
     EdwardsPoint *toret = ecc_edwards_multiply(curve->e.G, exponent);
     mp_free(exponent);
 
@@ -526,6 +539,11 @@ static EdwardsPoint *eddsa_decode(ptrlen encoded, const struct ec_curve *curve)
 {
     assert(curve->type == EC_EDWARDS);
 
+    /* RFC 8609 expects the string has precisely the right length;
+     * neither short nor long ones should be accepted. */
+    if (encoded.len != curve->fieldBytes)
+        return NULL;
+
     mp_int *y = mp_from_bytes_le(encoded);
 
     /* The topmost bit of the encoding isn't part of y, so it stores
@@ -613,10 +631,12 @@ static void eddsa_freekey(ssh_key *key)
     sfree(ek);
 }
 
+
 static char *ec_signkey_invalid(ssh_key *key, unsigned flags)
 {
-    /* All validity criteria for both ECDSA and EdDSA were checked
-     * when we loaded the key in the first place */
+    /* EC keys have no signature flags, so once we've loaded a key at
+     * all there's no reason to only find out this late that it can't
+     * be used */
     return NULL;
 }
 
@@ -751,8 +771,13 @@ static key_components *eddsa_components(ssh_key *key)
     mp_free(x);
     mp_free(y);
 
-    if (ek->privateKey)
-        key_components_add_mp(kc, "private_exponent", ek->privateKey);
+    if (ek->privateKey) {
+        key_components_add_mp(kc, "private_seed", ek->privateKey);
+        mp_int *exponent = eddsa_exponent_from_private_key(
+            ek->privateKey, key->vt->extra, ek->curve);
+        key_components_add_mp(kc, "private_exponent", exponent);
+        mp_free(exponent);
+    }
 
     return kc;
 }
@@ -1716,11 +1741,11 @@ static const ssh_kex ssh_ec_kex_nistp521_gss = {
 
 static const ssh_kex *const ec_kex_list[] = {
     &ssh_ec_kex_curve448,
+    &ssh_ec_kex_nistp384,
+    &ssh_ec_kex_nistp521,
     &ssh_ec_kex_curve25519,
     &ssh_ec_kex_curve25519_libssh,
     &ssh_ec_kex_nistp256,
-    &ssh_ec_kex_nistp384,
-    &ssh_ec_kex_nistp521,
 };
 
 const ssh_kexes ssh_ecdh_kex = { lenof(ec_kex_list), ec_kex_list };

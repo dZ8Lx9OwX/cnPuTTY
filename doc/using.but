@@ -304,8 +304,20 @@ PuTTY 将显示其初始配置框的简化版本。
 终端屏幕的全部内容（直到最后一个非空行）
 并一次滚动回\i{剪贴板}。
 
-\S2{reset-terminal} \I{scrollback, clearing}清除和
-\I{terminal, resetting} 重启终端
+It has been known for Windows software to search for PuTTY windows and
+trigger this operation \e{remotely}, by sending the same Windows
+message that this menu item would generate. Apart from the obvious
+reasons why you might find this undesirable, if this is done to your
+PuTTY window, it also replaces the existing contents of your
+clipboard, and causes your own deliberate paste operation to receive a
+huge unwanted terminal log in place of some small and sensible piece
+of data!
+
+Therefore, you can turn off this menu option in the Window > Behaviour
+configuration panel, if you need to: see \k{config-copyall}.
+
+\S2{reset-terminal} \I{scrollback, clearing}Clearing and
+\I{terminal, resetting}resetting the terminal
 
 系统菜单上的\i{\q{清除回滚}}选项
 告诉 PuTTY 丢弃所有从屏幕顶部滚动

@@ -201,8 +201,12 @@ add_executable(test_terminal
   ${CMAKE_SOURCE_DIR}/stubs/no-gss.c
   ${CMAKE_SOURCE_DIR}/stubs/no-storage.c
   ${CMAKE_SOURCE_DIR}/stubs/no-timing.c
+  ${CMAKE_SOURCE_DIR}/otherbackends/testback.c
   no-jump-list.c)
 target_link_libraries(test_terminal
   guiterminal settings eventloop utils ${platform_libraries})
+
+add_executable(test_idm_copyall
+  test/test_idm_copyall.c)
 
 add_sources_from_current_dir(test_conf no-jump-list.c handle-wait.c)

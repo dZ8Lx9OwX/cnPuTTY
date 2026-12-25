@@ -1219,7 +1219,27 @@ PuTTY 的\I{window caption}窗口标题和
 即使它被配置为在 Alt-Enter 键上不可用。
 请参阅 \k{using-fullscreen}。
 
-\H{config-translation} 字符转换面板
+\S{config-copyall} \q{Enable the \q{Copy All to Clipboard} menu item}
+
+On Windows, this checkbox allows you to prevent the \q{Copy All to
+Clipboard} command in the System menu (\k{using-copyall}) from
+working.
+
+The menu item will be greyed out, and PuTTY will not honour any
+request to copy its entire terminal scrollback to the clipboard, even
+if that request is injected from outside the process by using the
+Windows \cw{SendMessage} operation to send the same window message
+that the menu item would generate.
+
+It has been known for Windows software to search for PuTTY windows and
+send them that message, then immediately read the clipboard, so as to
+capture a log of the user's session. Apart from the obvious reasons
+why you might find this undesirable, if this is done to your PuTTY
+window, it also replaces the existing contents of your clipboard, and
+causes your own deliberate paste operation to receive a huge unwanted
+terminal log in place of some small and sensible piece of data!
+
+\H{config-translation} The Translation panel
 
 字符转换配置面板允许您控制服务
 器理解\i{字符集设置}和 PuTTY
@@ -2538,19 +2558,19 @@ these values? Do we want to enforce any limits?
 PuTTY 将不会因为经过时间而重新输入密钥。
 SSH-2 协议规范建议超时时间最多为 60 分钟
 
-您可能需要完全禁用基于时间的重新交换密钥，
-\i{keepalives}并不总是出于有用的原因。
-如果您预计在 SSH连接过程中会出现几个小时的网络中断，
-但实际上并没有计划在这些时间内通过该连接发送数据，
-那么在中断过程中尝试重新交换密
-钥可能会导致连接中断。
-如果禁用了重新交换密钥（rekeys），
-则连接原则上连接应该存在（在没有干扰防火墙的情况下）。
-更多信息请参阅 \k{config-keepalive}。
-出于这些目的，rekeys 与 keepalives 具有许多相同的属性。
-（除了 rekeys本身具有加密价值，
-因此在决定是否关闭它们时应该牢记这一点。）
-但是请注意，SSH \e{服务器}仍然可以启动 rekeys。
+You might have a need to disable time-based rekeys completely for the same
+reasons that \i{keepalives} aren't always helpful. If you anticipate
+suffering a network dropout of several hours in the middle of an SSH
+connection, but were not actually planning to send \e{data} down
+that connection during those hours, then an attempted rekey in the
+middle of the dropout will probably cause the connection to be
+abandoned, whereas if rekeys are disabled then the connection should
+in principle survive (in the absence of interfering \i{firewalls}). See
+\k{config-keepalive} for more discussion of these issues; for these
+purposes, rekeys have much the same properties as keepalives.
+(Except that rekeys have cryptographic value in themselves, so you
+should bear that in mind when deciding whether to turn them off.)
+Note, however, that the SSH \e{server} can still initiate rekeys.
 
 \b 如果您使用 GSSAPI 密钥交换，
 则\q{GSSAPI 检测的间隔分钟}指定检查 GSSAPI 凭证缓存以查看新票证是否可用
@@ -2608,6 +2628,9 @@ PuTTY 支持多种 SSH-2 主机密钥类型，
 (请参阅 \k{config-ssh-encryption})。
 
 PuTTY 目前支持以下主机密钥类型：
+
+\b \q{\i{ML-DSA} + ECC hybrid}: composites of the ML-DSA
+\i{quantum-resistant} scheme and classical elliptic curves.
 
 \b \q{\i{Ed25519}}: \I{EdDSA}Edwards-curve DSA using a twisted Edwards
 curve with modulus \cw{2^255-19}.

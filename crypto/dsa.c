@@ -29,8 +29,7 @@ static ssh_key *dsa_new_pub(const ssh_keyalg *self, ptrlen data)
     dsa->y = get_mp_ssh2(src);
     dsa->x = NULL;
 
-    if (get_err(src) ||
-        mp_eq_integer(dsa->p, 0) || mp_eq_integer(dsa->q, 0)) {
+    if (get_err(src) || !mp_get_bit(dsa->p, 0) || !mp_get_bit(dsa->q, 0)) {
         /* Invalid key. */
         dsa_freekey(&dsa->sshk);
         return NULL;
@@ -104,7 +103,9 @@ static key_components *dsa_components(ssh_key *key)
 
 static char *dsa_invalid(ssh_key *key, unsigned flags)
 {
-    /* No validity criterion will stop us from using a DSA key at all */
+    /* DSA keys have no signature flags, so once we've loaded a key at
+     * all there's no reason to only find out this late that it can't
+     * be used */
     return NULL;
 }
 

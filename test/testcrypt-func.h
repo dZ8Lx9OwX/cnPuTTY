@@ -439,6 +439,40 @@ FUNC(boolean, mlkem_decaps, ARG(out_val_string_binarysink, k),
      ARG(val_string_ptrlen, ciphertext))
 
 /*
+ * ML-DSA and its subroutines.
+ */
+FUNC_WRAPPED(opt_val_string, mldsa_hint_encode,
+             ARG(mldsa_params, params), ARG(int16_list, hint))
+FUNC_WRAPPED(opt_int16_list, mldsa_hint_decode,
+             ARG(mldsa_params, params), ARG(val_string_ptrlen, encoding))
+FUNC(uint, mldsa_sign_internal_mu, ARG(mldsa_params, params),
+     ARG(val_string_ptrlen, sk), ARG(val_string_ptrlen, mu),
+     ARG(val_string_ptrlen, seed), ARG(out_val_string_binarysink, sig))
+FUNC_WRAPPED(uint, mldsa_sign_internal_msg, ARG(mldsa_params, params),
+             ARG(val_string_ptrlen, sk), ARG(val_string_ptrlen, Mprime),
+             ARG(val_string_ptrlen, seed), ARG(out_val_string_binarysink, sig))
+FUNC(uint, mldsa_sign_external_with_seed, ARG(mldsa_params, params),
+     ARG(val_string_ptrlen, sk), ARG(val_string_ptrlen, message),
+     ARG(val_string_ptrlen, context), ARG(val_string_ptrlen, seed),
+     ARG(out_val_string_binarysink, sig))
+FUNC(void, mldsa_keygen_internal, ARG(mldsa_params, params),
+     ARG(val_string_ptrlen, seed), ARG(out_val_string_binarysink, pk),
+     ARG(out_val_string_binarysink, sk))
+FUNC(boolean, mldsa_verify_internal_mu, ARG(mldsa_params, params),
+     ARG(val_string_ptrlen, pk), ARG(val_string_ptrlen, mu),
+     ARG(val_string_ptrlen, sig))
+FUNC_WRAPPED(boolean, mldsa_verify_internal_msg, ARG(mldsa_params, params),
+             ARG(val_string_ptrlen, pk), ARG(val_string_ptrlen, Mprime),
+             ARG(val_string_ptrlen, sig))
+FUNC(boolean, mldsa_verify_external, ARG(mldsa_params, params),
+     ARG(val_string_ptrlen, pk), ARG(val_string_ptrlen, message),
+     ARG(val_string_ptrlen, context), ARG(val_string_ptrlen, sig))
+FUNC_WRAPPED(int16_list, mldsa_gen_challenge_internal,
+             ARG(mldsa_params, params), ARG(val_string_ptrlen, randdata))
+FUNC(boolean, mldsa_sig_decodes_ok, ARG(mldsa_params, params),
+     ARG(val_string_ptrlen, signature))
+
+/*
  * RSA key exchange, and also the BinarySource get function
  * get_ssh1_rsa_priv_agent, which is a convenient way to make an
  * RSAKey for RSA kex testing purposes.

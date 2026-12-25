@@ -273,6 +273,26 @@ point. The private key stores:
 \b \cw{mpint}: the private exponent, which is the discrete log of the
 public point.
 
+\S{ppk-privkey-mldsa} ML-DSA post-quantum hybrid keys
+
+An ML-DSA hybrid key consists of an actual ML-DSA key, and an elliptic
+curve key (currently either Ed25519 or NIST P384 depending on the
+variant).
+
+The public key data has provided the ML-DSA public key and the
+public elliptic curve point. The private key stores:
+
+\b \cw{string}: the 32-byte random number seed given as input to the
+official ML-DSA key generation algorithm. (This is much smaller than
+storing the ML-DSA private key in full. It means the key must be
+re-derived from the seed on every use, but that's a cheap operation.)
+
+\b \cw{string}: the private key information for the elliptic-curve
+key. The interior of this string is encoded according to
+\k{ppk-privkey-ecdsa} or \k{ppk-privkey-eddsa} depending on the key
+type, which means that inside the \cw{string} there is an \cw{mpint}
+(i.e. a second length header).
+
 \H{ppk-keys} Key derivation
 
 When a key file is encrypted, there are three pieces of key material

@@ -42,7 +42,7 @@ static ChanopenResult chan_open_forwarded_tcpip(
     ptrlen fwdaddr, int fwdport, ptrlen peeraddr, int peerport)
 {
     PacketProtocolLayer *ppl = &s->ppl; /* for ppl_logevent */
-    struct ssh_rportfwd pf, *realpf;
+    struct ssh_rportfwd pf, *realpf = NULL;
     Channel *ch;
     char *err;
 
@@ -50,10 +50,12 @@ static ChanopenResult chan_open_forwarded_tcpip(
                  PTRLEN_PRINTF(fwdaddr), fwdport,
                  PTRLEN_PRINTF(peeraddr), peerport);
 
-    pf.shost = mkstr(fwdaddr);
-    pf.sport = fwdport;
-    realpf = find234(s->rportfwds, &pf, NULL);
-    sfree(pf.shost);
+    if (s->rportfwds) {  /* rportfwds is created on first use, may be NULL */
+        pf.shost = mkstr(fwdaddr);
+        pf.sport = fwdport;
+        realpf = find234(s->rportfwds, &pf, NULL);
+        sfree(pf.shost);
+    }
 
     if (realpf == NULL) {
         CHANOPEN_RETURN_FAILURE(
@@ -208,24 +210,46 @@ static int ssh2_rportfwd_cmp(void *av, void *bv)
     return 0;
 }
 
+struct rportfwd_pending_request {
+    struct ssh_rportfwd *rpf;
+    bool cancelled;
+};
+
 static void ssh2_rportfwd_globreq_response(struct ssh2_connection_state *s,
                                            PktIn *pktin, void *ctx)
 {
     PacketProtocolLayer *ppl = &s->ppl; /* for ppl_logevent */
-    struct ssh_rportfwd *rpf = (struct ssh_rportfwd *)ctx;
+    struct rportfwd_pending_request *preq =
+        (struct rportfwd_pending_request *)ctx;
 
-    if (pktin->type == SSH2_MSG_REQUEST_SUCCESS) {
-        ppl_logevent("远程端口转发来自 %s 已启用",
-                     rpf->log_description);
-    } else {
-        ppl_logevent("远程端口转发来自 %s 已禁用",
-                     rpf->log_description);
+    struct ssh_rportfwd *rpf = preq->rpf;
+    assert(rpf->pending_request == preq);
+    rpf->pending_request = NULL;
 
-        struct ssh_rportfwd *realpf = del234(s->rportfwds, rpf);
-        assert(realpf == rpf);
-        portfwdmgr_close(s->portfwdmgr, rpf->pfr);
+    if (preq->cancelled) {
+        ppl_logevent("从 %s %s 进行远程端口转发"
+                     "(但我们已经取消了)",
+                     rpf->log_description,
+                     (pktin->type == SSH2_MSG_REQUEST_SUCCESS ?
+                      "accepted" : "refused"));
+
         free_rportfwd(rpf);
+    } else {
+        if (pktin->type == SSH2_MSG_REQUEST_SUCCESS) {
+            ppl_logevent("已启用来自 %s 的远程端口转发",
+                         rpf->log_description);
+        } else {
+            ppl_logevent("已禁用来自 %s 的远程端口转发",
+                         rpf->log_description);
+
+            struct ssh_rportfwd *realpf = del234(s->rportfwds, rpf);
+            assert(realpf == rpf);
+            portfwdmgr_close(s->portfwdmgr, rpf->pfr);
+            free_rportfwd(rpf);
+        }
     }
+
+    sfree(preq);
 }
 
 struct ssh_rportfwd *ssh2_rportfwd_alloc(
@@ -236,11 +260,12 @@ struct ssh_rportfwd *ssh2_rportfwd_alloc(
 {
     struct ssh2_connection_state *s =
         container_of(cl, struct ssh2_connection_state, cl);
-    struct ssh_rportfwd *rpf = snew(struct ssh_rportfwd);
 
     if (!s->rportfwds)
         s->rportfwds = newtree234(ssh2_rportfwd_cmp);
 
+    struct ssh_rportfwd *rpf = snew(struct ssh_rportfwd);
+    memset(rpf, 0, sizeof(*rpf));
     rpf->shost = dupstr(shost);
     rpf->sport = sport;
     rpf->dhost = dupstr(dhost);
@@ -256,6 +281,12 @@ struct ssh_rportfwd *ssh2_rportfwd_alloc(
     }
 
     if (!rpf->share_ctx) {
+        struct rportfwd_pending_request *preq =
+            snew(struct rportfwd_pending_request);
+        preq->rpf = rpf;
+        rpf->pending_request = preq;
+        preq->cancelled = false;
+
         PktOut *pktout = ssh_bpp_new_pktout(
             s->ppl.bpp, SSH2_MSG_GLOBAL_REQUEST);
         put_stringz(pktout, "tcpip-forward");
@@ -265,7 +296,7 @@ struct ssh_rportfwd *ssh2_rportfwd_alloc(
         pq_push(s->ppl.out_pq, pktout);
 
         ssh2_queue_global_request_handler(
-            s, ssh2_rportfwd_globreq_response, rpf);
+            s, ssh2_rportfwd_globreq_response, preq);
     }
 
     return rpf;
@@ -296,7 +327,16 @@ void ssh2_rportfwd_remove(ConnectionLayer *cl, struct ssh_rportfwd *rpf)
     assert(s->rportfwds);
     struct ssh_rportfwd *realpf = del234(s->rportfwds, rpf);
     assert(realpf == rpf);
-    free_rportfwd(rpf);
+
+    if (rpf->pending_request) {
+        /* Can't actually free this rpf yet, because when the response
+         * to its GLOBAL_REQUEST arrives, we're going to need it for a
+         * diagnostic. Just mark it as cancelled, and
+         * ssh2_rportfwd_globreq_response will free it later. */
+        rpf->pending_request->cancelled = true;
+    } else {
+        free_rportfwd(rpf);
+    }
 }
 
 SshChannel *ssh2_session_open(ConnectionLayer *cl, Channel *chan)

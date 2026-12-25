@@ -69,8 +69,9 @@ the standard SSH-1 format.
 \dt \cw{\-t} \e{keytype}
 
 \dd Specify a type of key to generate. The acceptable values here are
-\c{rsa}, \c{dsa}, \c{ecdsa}, \c{eddsa}, \c{ed25519}, and \c{ed448}
-(to generate SSH-2 keys), and \c{rsa1} (to generate SSH-1 keys).
+\c{rsa}, \c{dsa}, \c{ecdsa}, \c{eddsa}, \c{ed25519}, \c{ed448},
+\c{mldsa87-p384}, and \c{mldsa44-ed25519} (to generate SSH-2 keys),
+and \c{rsa1} (to generate SSH-1 keys).
 
 \dt \cw{\-b} \e{bits}
 
@@ -334,7 +335,7 @@ fingerprint, or one of the textual dump types. Otherwise, the
 \dt \cw{-E} \e{fptype}
 
 \dd Specify the algorithm to use if generating a fingerprint. The
-available algorithms are are \cw{sha256} (the default) and \cw{md5}.
+available algorithms are \cw{sha256} (the default) and \cw{md5}.
 
 \lcont{
 

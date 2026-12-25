@@ -37,6 +37,7 @@
 #include "crypto/ecc.h"
 #include "crypto/ntru.h"
 #include "crypto/mlkem.h"
+#include "crypto/mldsa.h"
 #include "proxy/cproxy.h"
 
 static NORETURN PRINTF_LIKE(1, 2) void fatal_error(const char *p, ...)
@@ -64,6 +65,15 @@ void random_read(void *buf, size_t size)
     } else {
         if (!bufchain_try_fetch_consume(&random_data_queue, buf, size))
             fatal_error("No random data in queue");
+    }
+}
+bool random_try_read(void *buf, size_t size)
+{
+    if (test_prng) {
+        prng_read(test_prng, buf, size);
+        return true;
+    } else {
+        return bufchain_try_fetch_consume(&random_data_queue, buf, size);
     }
 }
 
@@ -233,6 +243,7 @@ typedef Argon2Flavour TD_argon2flavour;
 typedef FingerprintType TD_fptype;
 typedef HttpDigestHash TD_httpdigesthash;
 typedef const mlkem_params *TD_mlkem_params;
+typedef const mldsa_params *TD_mldsa_params;
 
 #define BEGIN_ENUM_TYPE(name)                                           \
     static bool enum_translate_##name(ptrlen valname, TD_##name *out) { \
@@ -1065,6 +1076,90 @@ bool mlkem_encaps_internal_wrapper(BinarySink *ciphertext, BinarySink *kout,
 {
     assert(m.len == 32 && "Invalid m length");
     return mlkem_encaps_internal(ciphertext, kout, params, ek, m.ptr);
+}
+
+strbuf *mldsa_hint_encode_wrapper(const mldsa_params *params, int16_list *in)
+{
+    size_t size = 256 * params->k;
+    assert(in->n == size && "Invalid hint length");
+    uint8_t *h = snewn(size, uint8_t);
+    for (size_t i = 0; i < size; i++) {
+        assert(in->integers[i] < 2 && "Invalid hint bit");
+        h[i] = in->integers[i];
+    }
+    strbuf *sb = strbuf_new();
+    uint8_t *encoded = strbuf_append(sb, params->omega + params->k);
+    bool success = mldsa_hint_encode(params, h, encoded);
+    sfree(h);
+    if (success) {
+        return sb;
+    } else {
+        strbuf_free(sb);
+        return NULL;
+    }
+}
+
+static void mldsa_challenge_rand_read(void *ctx, void *output, size_t outlen)
+{
+    BinarySource *src = (BinarySource *)ctx;
+    size_t avail = get_avail(src);
+    size_t readlen = outlen < avail ? outlen : avail;
+    if (readlen > 0)
+        memcpy(output, get_data(src, readlen).ptr, readlen);
+    if (outlen > readlen)
+        memset((char *)output + readlen, 0, outlen - readlen);
+}
+
+int16_list *mldsa_gen_challenge_internal_wrapper(
+    const mldsa_params *params, ptrlen randdata)
+{
+    BinarySource src[1];
+    BinarySource_BARE_INIT_PL(src, randdata);
+    uint32_t v[256];
+    mldsa_gen_challenge_internal(params, mldsa_challenge_rand_read, src, v);
+    int16_list *list = make_int16_list(256);
+    for (size_t i = 0; i < 256; i++) {
+        uint32_t val = mldsa_export_integer(v[i]);
+        if (val < 2)
+            list->integers[i] = val;
+        else if (val == 0x7fe000)
+            list->integers[i] = -1;
+        else
+            unreachable("challenge vectors are supposed to be +-1 or 0!");
+    }
+    return list;
+}
+  
+unsigned mldsa_sign_internal_msg_wrapper(
+    const mldsa_params *params, ptrlen sk,
+    ptrlen message, ptrlen seed, BinarySink *out)
+{
+    /* For the Python test API there's no need to expose the ability
+     * to pass the message as a concatenation of multiple ptrlen */
+    return mldsa_sign_internal_msg(params, sk, &message, 1, seed, out);
+}
+
+unsigned mldsa_verify_internal_msg_wrapper(
+    const mldsa_params *params, ptrlen pkstr, ptrlen message, ptrlen sigstr)
+{
+    /* As above, pass just one ptrlen */
+    return mldsa_verify_internal_msg(params, pkstr, &message, 1, sigstr);
+}
+
+int16_list *mldsa_hint_decode_wrapper(const mldsa_params *params, ptrlen in)
+{
+    assert(in.len == params->omega + params->k && "Invalid encoding length");
+    size_t size = 256 * params->k;
+    uint8_t *h = snewn(size, uint8_t);
+    if (!mldsa_hint_decode(params, in.ptr, h)) {
+        sfree(h);
+        return NULL;
+    }
+    int16_list *list = make_int16_list(size);
+    for (size_t i = 0; i < size; i++)
+        list->integers[i] = h[i];
+    sfree(h);
+    return list;
 }
 
 strbuf *rsa_ssh1_encrypt_wrapper(ptrlen input, RSAKey *key)

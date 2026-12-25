@@ -73,6 +73,7 @@ typedef const char *HelpCtx;
 #define WINHELP_CTX_behaviour_altonly "config-altonly"
 #define WINHELP_CTX_behaviour_alwaysontop "config-alwaysontop"
 #define WINHELP_CTX_behaviour_altenter "config-fullscreen"
+#define WINHELP_CTX_behaviour_copyall "config-copyall"
 #define WINHELP_CTX_appearance_cursor "config-cursor"
 #define WINHELP_CTX_appearance_font "config-font"
 #define WINHELP_CTX_appearance_title "config-title"

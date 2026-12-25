@@ -26,6 +26,10 @@ void random_read(void *buf, size_t size)
 {
     modalfatalbox("内部错误：尝试在Pageant中使用随机数");
 }
+bool random_try_read(void *buf, size_t size)
+{
+    return false;
+}
 
 static bool pageant_local = false;
 

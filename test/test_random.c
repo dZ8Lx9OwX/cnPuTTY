@@ -88,3 +88,9 @@ void random_read(void *vbuf, size_t size)
     }
 }
 
+bool random_try_read(void *out, size_t size)
+{
+    random_read(out, size);
+    return true;
+}
+

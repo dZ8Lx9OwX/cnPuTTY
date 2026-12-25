@@ -357,11 +357,16 @@ mp_int *BinarySource_get_mp_ssh2(BinarySource *src);
 void BinarySource_REWIND_TO__(BinarySource *src, size_t pos);
 
 /*
- * A couple of useful standard BinarySink implementations, which live
- * as sensibly here as anywhere else: one that makes a BinarySink
- * whose effect is to write to a stdio stream, and one whose effect is
- * to append to a bufchain.
+ * A few useful standard BinarySink implementations, which live
+ * as sensibly here as anywhere else:
+ *  - one that just ignores its output
+ *  - one that writes to a stdio stream
+ *  - one that appends to a bufchain
+ *  - one that writes into a fixed-size buffer, setting a flag on overflow.
  */
+struct null_sink {
+    BinarySink_IMPLEMENTATION;
+};
 struct stdio_sink {
     FILE *fp;
     BinarySink_IMPLEMENTATION;
@@ -371,13 +376,15 @@ struct bufchain_sink {
     BinarySink_IMPLEMENTATION;
 };
 struct buffer_sink {
-    char *out;
+    char *start, *out;
     size_t space;
     bool overflowed;
     BinarySink_IMPLEMENTATION;
 };
+void null_sink_init(null_sink *sink);
 void stdio_sink_init(stdio_sink *sink, FILE *fp);
 void bufchain_sink_init(bufchain_sink *sink, bufchain *ch);
 void buffer_sink_init(buffer_sink *sink, void *buffer, size_t len);
+ptrlen buffer_sink_data(buffer_sink *sink);
 
 #endif /* PUTTY_MARSHAL_H */

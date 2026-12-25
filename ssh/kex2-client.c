@@ -93,14 +93,42 @@ void ssh2kex_coroutine(struct ssh2_transport_state *s, bool *aborted)
                 *aborted = true;
                 return;
             }
+
+            int actual_pbits = mp_get_nbits(s->p);
+            if (actual_pbits > DH_MAX_SIZE) {
+                ssh_proto_error(s->ppl.ssh,
+                                "Diffie-Hellman group exchange returned a "
+                                "%d-bit group, larger than our maximum %d",
+                                actual_pbits, DH_MAX_SIZE);
+                *aborted = true;
+                return;
+            }
+            if (actual_pbits < DH_MIN_SIZE) {
+                ssh_proto_error(s->ppl.ssh,
+                                "Diffie-Hellman group exchange returned a "
+                                "%d-bit group, smaller than our minimum %d",
+                                actual_pbits, DH_MIN_SIZE);
+                *aborted = true;
+                return;
+            }
+            if (!mp_get_bit(s->p, 0)) {
+                /* It's not feasible to check p fully for primality,
+                 * but checking it's at least odd avoids failing an
+                 * assertion when we set up a Montgomery context for it */
+                ssh_proto_error(s->ppl.ssh,
+                                "Diffie-Hellman group exchange returned an "
+                                "even number in place of a prime");
+                *aborted = true;
+                return;
+            }
+
             s->dh_ctx = dh_setup_gex(s->p, s->g);
             s->kex_init_value = SSH2_MSG_KEX_DH_GEX_INIT;
             s->kex_reply_value = SSH2_MSG_KEX_DH_GEX_REPLY;
 
             ppl_logevent("进行Diffie-Hellman密钥交换，使用%d-bit"
                          "模数和%s哈希,包含服务器提供的组",
-                         dh_modulus_bit_size(s->dh_ctx),
-                         ssh_hash_alg(s->exhash)->text_name);
+                         actual_pbits, ssh_hash_alg(s->exhash)->text_name);
         } else {
             s->ppl.bpp->pls->kctx = SSH2_PKTCTX_DHGROUP;
             s->dh_ctx = dh_setup_group(s->kex_alg);

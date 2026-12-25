@@ -306,6 +306,7 @@ static void start_backend(WinGuiSeat *wgs)
             msg = dupprintf("无法打开连接到：\n%s\n%s",
                             conf_dest(wgs->conf), error);
         }
+        sfree(realhost);
         sfree(error);
         MessageBox(NULL, msg, str, MB_ICONERROR | MB_OK);
         sfree(str);
@@ -763,7 +764,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
                        "保存会话(&V)");
             AppendMenu(m, MF_ENABLED, IDM_RECONF, "修改设置(&G)...");
             AppendMenu(m, MF_SEPARATOR, 0, 0);
-            AppendMenu(m, MF_ENABLED, IDM_COPYALL, "复制所有内容到剪切板(&O)");
+            bool copyall_enabled = conf_get_bool(wgs->conf, CONF_copyall);
+            AppendMenu(m, copyall_enabled ? MF_ENABLED : MF_GRAYED,
+                       IDM_COPYALL, "复制所有内容到剪切板(&O)");
             AppendMenu(m, MF_ENABLED, IDM_CLRSB, "清除回滚(&L)");
             AppendMenu(m, MF_ENABLED, IDM_RESET, "重启终端(&T)");
             AppendMenu(m, MF_SEPARATOR, 0, 0);
@@ -2390,10 +2393,18 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT message,
                     ShowWindow(hwnd, SW_RESTORE);
             }
 
+            /* Update the enablement of IDM_COPYALL */
+            {
+                bool copyall_enabled = conf_get_bool(wgs->conf, CONF_copyall);
+                for (int i = 0; i < lenof(wgs->popup_menus); i++)
+                    EnableMenuItem(wgs->popup_menus[i].menu, IDM_COPYALL,
+                                   MF_BYCOMMAND |
+                                   (copyall_enabled ? MF_ENABLED : MF_GRAYED));
+            }
+
             /* Pass new config data to the logging module */
             log_reconfig(wgs->logctx, wgs->conf);
 
-            sfree(wgs->logpal);
             /*
              * Flush the line discipline's edit buffer in the
              * case where local editing has just been disabled.
@@ -2403,10 +2414,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT message,
                 ldisc_echoedit_update(wgs->ldisc);
             }
 
-            if (conf_get_bool(wgs->conf, CONF_system_colour) !=
-                conf_get_bool(prev_conf, CONF_system_colour))
-                term_notify_palette_changed(wgs->term);
-
             /* Pass new config data to the terminal */
             term_reconfig(wgs->term, wgs->conf);
             setup_clipboards(wgs->term, wgs->conf);
@@ -2415,9 +2422,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT message,
              * just read new settings out of Conf */
             if (wgs->pal)
                 DeleteObject(wgs->pal);
-            wgs->logpal = NULL;
             wgs->pal = NULL;
-            init_palette(wgs);
+            term_notify_palette_changed(wgs->term);
 
             /* Pass new config data to the back end */
             if (wgs->backend)
@@ -2532,7 +2538,12 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT message,
             break;
           }
           case IDM_COPYALL:
-            term_copyall(wgs->term, clips_system, lenof(clips_system));
+            /* If CONF_copyall is false, refuse this command: it might
+             * have been maliciously injected from outside our
+             * process, so we can't rely on setting the menu item to
+             * MF_GRAYED to prevent it happening. */
+            if (conf_get_bool(wgs->conf, CONF_copyall))
+                term_copyall(wgs->term, clips_system, lenof(clips_system));
             break;
           case IDM_COPY:
             term_request_copy(wgs->term, clips_system, lenof(clips_system));
@@ -3381,7 +3392,6 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT message,
         if (conf_get_bool(wgs->conf, CONF_system_colour)) {
             /* Refresh palette from system colours. */
             term_notify_palette_changed(wgs->term);
-            init_palette(wgs);
             /* Force a repaint of the terminal window. */
             term_invalidate(wgs->term);
         }
@@ -4891,12 +4901,14 @@ static void wintw_free_draw_ctx(TermWin *tw)
 static void init_palette(WinGuiSeat *wgs)
 {
     wgs->pal = NULL;
-    wgs->logpal = snew_plus(
-        LOGPALETTE, (OSC4_NCOLOURS - 1) * sizeof(PALETTEENTRY));
-    wgs->logpal->palVersion = 0x300;
-    wgs->logpal->palNumEntries = OSC4_NCOLOURS;
-    for (unsigned i = 0; i < OSC4_NCOLOURS; i++)
-        wgs->logpal->palPalEntry[i].peFlags = PC_NOCOLLAPSE;
+    if (!wgs->logpal) {
+        wgs->logpal = snew_plus(
+            LOGPALETTE, (OSC4_NCOLOURS - 1) * sizeof(PALETTEENTRY));
+        wgs->logpal->palVersion = 0x300;
+        wgs->logpal->palNumEntries = OSC4_NCOLOURS;
+        for (unsigned i = 0; i < OSC4_NCOLOURS; i++)
+            wgs->logpal->palPalEntry[i].peFlags = PC_NOCOLLAPSE;
+    }
 }
 
 static void wintw_palette_set(TermWin *tw, unsigned start,

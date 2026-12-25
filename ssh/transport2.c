@@ -52,7 +52,8 @@ static void ssh2_transport_special_cmd(PacketProtocolLayer *ppl,
 static void ssh2_transport_reconfigure(PacketProtocolLayer *ppl, Conf *conf);
 static size_t ssh2_transport_queued_data_size(PacketProtocolLayer *ppl);
 
-static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s);
+static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s,
+                                             Conf *conf);
 static unsigned long sanitise_rekey_time(int rekey_time, unsigned long def);
 static void ssh2_transport_higher_layer_packet_callback(void *context);
 static void ssh2_transport_final_output(PacketProtocolLayer *ppl);
@@ -155,7 +156,7 @@ PacketProtocolLayer *ssh2_transport_new(
 
     s->weak_algorithms_consented_to = newtree234(weak_algorithm_compare);
 
-    ssh2_transport_set_max_data_size(s);
+    ssh2_transport_set_max_data_size(s, s->conf);
 
     return &s->ppl;
 }
@@ -730,7 +731,8 @@ static void ssh2_write_kexinit_lists(
                         cert_expr_match_str(hca->validity_expression,
                                             hk_host, hk_port)) {
                         accept_certs = true;
-                        add234(host_cas, hca);
+                        if (add234(host_cas, hca) != hca)
+                            host_ca_free(hca);
                     } else {
                         host_ca_free(hca);
                     }
@@ -1087,7 +1089,7 @@ static ScanKexinitsResult ssh2_scan_kexinits(
          * both sides' lists, that means the guessed key exchange
          * packet (if any) is officially wrong.
          */
-        if ((i == KEXLIST_KEX || i == KEXLIST_HOSTKEY) && !(cfirst || sfirst))
+        if ((i == KEXLIST_KEX || i == KEXLIST_HOSTKEY) && !(cfirst && sfirst))
             guess_correct = false;
     }
 
@@ -1149,14 +1151,17 @@ static ScanKexinitsResult ssh2_scan_kexinits(
 
           case KEXLIST_HOSTKEY:
             /*
-             * Ignore an unexpected/inappropriate offer of "null",
-             * we offer "null" when we're willing to use GSS KEX,
-             * but it is only acceptable when GSSKEX is actually
-             * selected.
+             * Fail if we ended up agreeing the "null" host key type
+             * for any KEX method other than GSS KEX.
              */
             if (alg->u.hk.hostkey == NULL &&
-                (*kex_alg)->main_type != KEXTYPE_GSS)
-                continue;
+                (*kex_alg)->main_type != KEXTYPE_GSS) {
+                ScanKexinitsResult skr = {
+                    .success = false, .error = SKR_NO_AGREEMENT,
+                    .kind = kexlist_descr[i], .desc = slists[i],
+                };
+                return skr;
+            }
 
             *hostkey_alg = alg->u.hk.hostkey;
             *hkflags = alg->u.hk.hkflags;
@@ -1546,7 +1551,12 @@ static void ssh2_transport_process_queue(PacketProtocolLayer *ppl)
                 ptrlen_from_strbuf(s->server_kexinit), s->ssc != NULL,
                 s->kexlists, &s->kex_alg, &s->hostkey_alg, s->cstrans,
                 s->sctrans, &s->warn_kex, &s->warn_hk, &s->warn_cscipher,
-                &s->warn_sccipher, NULL, &s->ignorepkt, &hks,
+                &s->warn_sccipher,
+                /* If we're the server, set s->ignorepkt for client guess */
+                (s->ssc ? &s->ignorepkt : NULL),
+                /* If we're the client, set s->ignorepkt for client guess */
+                (s->ssc ? NULL : &s->ignorepkt),
+                &hks,
                 &s->hkflags, &s->can_send_ext_info, !s->got_session_id,
                 &s->strict_kex);
 
@@ -1565,6 +1575,7 @@ static void ssh2_transport_process_queue(PacketProtocolLayer *ppl)
             if (s->seen_non_kexinit) {
                 ssh_proto_error(s->ppl.ssh, "在严格的密钥交换(strict-kex模式)中，"
                                 "接收到KEXINIT之前的数据包");
+                sfree(hks.indices);
                 return;
             }
         }
@@ -2427,10 +2438,10 @@ static unsigned long sanitise_rekey_time(int rekey_time, unsigned long def)
     return (unsigned long)rekey_time;
 }
 
-static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s)
+static void ssh2_transport_set_max_data_size(struct ssh2_transport_state *s, Conf *conf)
 {
     s->max_data_size = parse_blocksize(
-        conf_get_str(s->conf, CONF_ssh_rekey_data));
+        conf_get_str(conf, CONF_ssh_rekey_data));
 }
 
 static void ssh2_transport_reconfigure(PacketProtocolLayer *ppl, Conf *conf)
@@ -2450,7 +2461,7 @@ static void ssh2_transport_reconfigure(PacketProtocolLayer *ppl, Conf *conf)
         rekey_reason = "缩短超时";
 
     old_max_data_size = s->max_data_size;
-    ssh2_transport_set_max_data_size(s);
+    ssh2_transport_set_max_data_size(s, conf);
     if (old_max_data_size != s->max_data_size &&
         s->max_data_size != 0) {
         if (s->max_data_size < old_max_data_size) {
@@ -2627,8 +2638,7 @@ static bool try_to_avoid_terrapin(const struct ssh2_transport_state *s)
      */
     int ccp_pos_now = -1, ccp_pos_wanted = -1;
     for (int i = 0; i < CIPHER_MAX; i++) {
-        switch (conf_get_int_int(alt_conf, CONF_ssh_cipherlist,
-                                 i)) {
+        switch (conf_get_int_int(alt_conf, CONF_ssh_cipherlist, i)) {
           case CIPHER_CHACHA20:
             ccp_pos_now = i;
             break;
@@ -2649,7 +2659,7 @@ static bool try_to_avoid_terrapin(const struct ssh2_transport_state *s)
         ccp_pos_now++;
     }
     conf_set_int_int(alt_conf, CONF_ssh_cipherlist,
-                     ccp_pos_now + 1, CIPHER_CHACHA20);
+                     ccp_pos_now, CIPHER_CHACHA20);
 
     /*
      * Make the outgoing KEXINIT we would have made using this

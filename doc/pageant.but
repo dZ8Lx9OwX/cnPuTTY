@@ -69,15 +69,16 @@ Pageant 主窗口中的大列表框列出
 
 对于每个密钥，列表框会告诉您：
 
-\b 密钥的类型。目前这可能是：
-\q{RSA} (用于SSH-2协议的 RSA 密钥),
-\q{DSA} (用于SSH-2协议的 DSA 密钥),
-\q{\i{NIST}} (用于SSH-2协议的ECDSA密钥),
-\q{Ed25519} (用于SSH-2协议的 Ed25519 密钥),
-\q{Ed448}(用于SSH-2协议的 Ed448 密钥),
-或者 \q{SSH-1} (用于旧的SSH-1协议，使用的 RSA 密钥)。
-（如果密钥中包含有关联的证书
-则此处显示为 \q{cert} 后缀。）
+\b The type of the key. Currently, this can be
+\q{RSA} (an RSA key for use with the SSH-2 protocol),
+\q{DSA} (a DSA key for use with the SSH-2 protocol),
+\q{\i{NIST}} (an ECDSA key for use with the SSH-2 protocol),
+\q{Ed25519} (an Ed25519 key for use with the SSH-2 protocol),
+\q{Ed448} (an Ed448 key for use with the SSH-2 protocol),
+\q{ML-DSA-...} (an ML-DSA hybrid key for use with the SSH-2 protocol),
+or \q{SSH-1} (an RSA key for use with the old SSH-1 protocol).
+(If the key has an associated certificate, this is shown here with a
+\q{cert} suffix.)
 
 \b 密钥的大小（以位为单位），用于描述大小不同的密钥类型。
 (但 ECDSA \q{NIST} 密钥大小只会表示为 \q{p256} 或

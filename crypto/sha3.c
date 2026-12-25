@@ -327,7 +327,9 @@ static void shake256_reset(ssh_hash *hash)
     }
 
 DEFINE_SHAKE(256, 114);                /* used by Ed448 */
-DEFINE_SHAKE(256, 32);                 /* used by ML-KEM */
+DEFINE_SHAKE(256, 32);                 /* used by ML-KEM and ML-DSA */
+DEFINE_SHAKE(256, 48);                 /* used by ML-DSA */
+DEFINE_SHAKE(256, 64);                 /* used by ML-DSA */
 
 struct ShakeXOF {
     keccak_state state;

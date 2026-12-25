@@ -751,6 +751,7 @@ Socket *sshproxy_new_connection(SockAddr *addr, const char *hostname,
     if (error) {
         sp->errmsg = dupprintf("无法打开SSH代理连接：%s",
                                error);
+        sfree(realhost);
         return &sp->sock;
     }
 

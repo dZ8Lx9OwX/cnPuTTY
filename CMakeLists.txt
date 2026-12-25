@@ -78,6 +78,12 @@ add_executable(testcrypt
   test/testcrypt.c sshpubk.c ssh/crc-attack-detector.c)
 target_link_libraries(testcrypt
   keygen crypto utils ${platform_libraries})
+add_custom_target(tcrun
+  ALL
+  DEPENDS test/tcrun
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/tcrun
+    ${CMAKE_CURRENT_BINARY_DIR}/tcrun)
 
 add_executable(test_bpp
   test/test_bpp.c

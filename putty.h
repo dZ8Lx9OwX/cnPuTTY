@@ -144,7 +144,7 @@ typedef enum {
      * They consist of:
      *
      *  - 216 colours forming a 6x6x6 cube, with R the most
-     *    significant colour and G the least. In other words, these
+     *    significant colour and B the least. In other words, these
      *    occupy the space of indices 16 <= i < 232, with each
      *    individual colour found as i = 16 + 36*r + 6*g + b, for all
      *    0 <= r,g,b <= 5.
@@ -377,6 +377,7 @@ enum {
     HK_ECDSA,
     HK_ED25519,
     HK_ED448,
+    HK_MLDSA,
     HK_MAX
 };
 
@@ -1023,9 +1024,14 @@ typedef struct truecolour {
     X(CLIP_LOCAL, "last text selected in terminal")     \
     /* end of list */
 
+#ifndef TEST_CLIPBOARDS
+#define TEST_CLIPBOARDS(X)
+#endif
+
 #define ALL_CLIPBOARDS(X)                       \
     CROSS_PLATFORM_CLIPBOARDS(X)                \
     PLATFORM_CLIPBOARDS(X)                      \
+    TEST_CLIPBOARDS(X)                          \
     /* end of list */
 
 #define CLIP_ID(id,name) id,
@@ -2169,11 +2175,21 @@ void log_packet(LogContext *logctx, int direction, int type,
                 unsigned downstream_id, const char *additional_log_text);
 
 /*
- * Exports from testback.c
+ * Exports from testback.c. These backends aren't linked in to normal
+ * applications; they're used for test programs and development.
+ *
+ * null_backend does absolutely nothing - emits no output and discards
+ * all input. loop_backend echoes its input to its output, so you can
+ * use it for initial bringup of a terminal frontend by just typing
+ * into the terminal to test display of things. And test_backend
+ * writes its input on to a provided bufchain, so that you can query
+ * the bufchain to see if it received what you wanted.
  */
 
 extern const struct BackendVtable null_backend;
 extern const struct BackendVtable loop_backend;
+extern const struct BackendVtable test_backend;
+void test_backend_provide_output(Backend *be, bufchain *output);
 
 /*
  * Exports from raw.c.
@@ -2221,6 +2237,7 @@ void ldisc_check_sendok(Ldisc *);
 
 void random_add_noise(NoiseSourceId source, const void *noise, int length);
 void random_read(void *buf, size_t size);
+bool random_try_read(void *buf, size_t size);
 void random_get_savedata(void **data, int *len);
 extern int random_active;
 /* The random number subsystem is activated if at least one other entity
@@ -2285,7 +2302,7 @@ bool is_dbcs_leadbyte(int codepage, char byte);
 wchar_t xlat_uskbd2cyrllic(int ch);
 int check_compose(int first, int second);
 int decode_codepage(const char *cp_name);
-const char *cp_enumerate (int index);
+const char *cp_enumerate(int index);
 const char *cp_name(int codepage);
 void get_unitab(int codepage, wchar_t *unitab, int ftype);
 

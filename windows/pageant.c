@@ -456,7 +456,7 @@ void keylist_update(void)
         GetTextExtentPoint32(ctx->hdc, "MM", 2, &sz);
         int gutter = sz.cx;
 
-        DeleteDC(ctx->hdc);
+        ReleaseDC(keylist, ctx->hdc);
         colpos_hash = ctx->algwidth + ctx->bitswidth + 2*gutter;
         if (colpos_hash < ctx->algbitswidth + gutter)
             colpos_hash = ctx->algbitswidth + gutter;

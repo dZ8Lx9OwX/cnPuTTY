@@ -353,6 +353,13 @@ void win_setup_config_box(struct controlbox *b, HWND *hwndp, bool has_help,
                   HELPCTX(behaviour_altenter),
                   conf_checkbox_handler,
                   I(CONF_fullscreenonaltenter));
+    /*
+     * Option to disable the 'copy all to clipboard' menu item, which
+     * has been known to be maliciously injected from outside the process.
+     */
+    ctrl_checkbox(s, "Enable the \"Copy All to Clipboard\" menut item",
+                  NO_SHORTCUT, HELPCTX(behaviour_copyall),
+                  conf_checkbox_handler, I(CONF_copyall));
 
     /*
      * Windows supports a local-command proxy.
