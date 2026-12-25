@@ -299,6 +299,12 @@ void ssh_verstring_handle_input(BinaryPacketProtocol *bpp)
         }
 
         put_datapl(s->vstring, data);
+        if (s->vstring->len > 1024) {
+            bpp_logevent("远程版本 信息： \"%.256s...\"",
+                         s->vstring->s);
+            ssh_sw_abort(s->bpp.ssh, "远程 SSH 问候信息过长！！！");
+            crStopV;
+        }
         bufchain_consume(s->bpp.in_raw, data.len);
         ssh_check_frozen(s->bpp.ssh);
 
